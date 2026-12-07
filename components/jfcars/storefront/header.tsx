@@ -38,7 +38,6 @@ export type StorefrontPage =
   | 'ebuy';
 export type MarketplaceMode = 'buy' | 'rent' | 'parts';
 export type StorefrontPanel = 'auth' | 'cart' | 'profile' | 'admin';
-export type InfoTopic = 'help' | 'privacy' | 'terms';
 
 export function StorefrontHeader({
   lang,
@@ -78,7 +77,7 @@ export function StorefrontHeader({
   galleryNavigate: () => void;
   informationNavigate: (page: 'about' | 'contact' | 'ebuy') => void;
   setPanel: (panel: StorefrontPanel) => void;
-  setInfoTopic: (topic: InfoTopic) => void;
+  setInfoTopic: (topic: 'help') => void;
   openAdmin: () => void;
   openSell: () => void;
   resetOrigin: () => void;
@@ -409,22 +408,12 @@ export function StorefrontHeader({
           >
             {footerCopy[lang].help}
           </button>
-          <button
-            onClick={() => {
-              setInfoTopic('privacy');
-              setMobileMenu(false);
-            }}
-          >
+          <a href={`/policies/privacy?lang=${lang}`} onClick={() => setMobileMenu(false)}>
             {footerCopy[lang].privacy}
-          </button>
-          <button
-            onClick={() => {
-              setInfoTopic('terms');
-              setMobileMenu(false);
-            }}
-          >
+          </a>
+          <a href={`/policies/terms?lang=${lang}`} onClick={() => setMobileMenu(false)}>
             {footerCopy[lang].terms}
-          </button>
+          </a>
           {isAdmin && (
             <button
               onClick={() => {

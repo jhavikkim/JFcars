@@ -27,21 +27,12 @@ import {
 import { useDialog } from '@/components/jfcars/useDialog';
 export function InfoPanel({
   lang,
-  topic,
   close,
 }: {
   lang: Lang;
-  topic: 'about' | 'contact' | 'help' | 'privacy' | 'terms';
   close: () => void;
 }) {
   const f = flowCopy[lang];
-  const content = {
-    about: [f.aboutTitle, f.aboutText],
-    contact: [f.contactTitle, f.contactText],
-    help: [f.helpTitle, f.helpText],
-    privacy: [f.privacyTitle, f.privacyText],
-    terms: [f.termsTitle, f.termsText],
-  }[topic];
   useDialog(close);
   return (
     <div
@@ -49,7 +40,7 @@ export function InfoPanel({
       onMouseDown={(event) => event.target === event.currentTarget && close()}
       role="presentation"
     >
-      <dialog open className="compact-dialog" aria-label={content[0]}>
+      <dialog open className="compact-dialog" aria-label={f.helpTitle}>
         <button
           className="drawer-close"
           onClick={close}
@@ -58,8 +49,8 @@ export function InfoPanel({
           <X />
         </button>
         <p className="auth-kicker">JFCARS</p>
-        <h2>{content[0]}</h2>
-        <p>{content[1]}</p>
+        <h2>{f.helpTitle}</h2>
+        <p>{f.helpText}</p>
         <button className="dialog-primary" onClick={close}>
           {flowCopy[lang].browse}
         </button>

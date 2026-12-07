@@ -150,9 +150,7 @@ export default function JFCarsApp({
     [userOrders, setUserOrders] = useState<OrderRecord[]>([]),
     [orders, setOrders] = useState<OrderRecord[]>([]),
     [sellOpen, setSellOpen] = useState(false),
-    [infoTopic, setInfoTopic] = useState<
-      'about' | 'contact' | 'help' | 'privacy' | 'terms' | null
-    >(null),
+    [infoTopic, setInfoTopic] = useState<'help' | null>(null),
     [persistenceReady, setPersistenceReady] = useState(false);
   const [exchangeRateSnapshot, setExchangeRateSnapshot] =
     useState<ExchangeRateSnapshot>({
@@ -1813,7 +1811,6 @@ export default function JFCarsApp({
       {infoTopic && (
         <InfoPanel
           lang={lang}
-          topic={infoTopic}
           close={() => setInfoTopic(null)}
         />
       )}

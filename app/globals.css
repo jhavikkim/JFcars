@@ -6285,7 +6285,7 @@ dialog[open].photo-viewer {
     padding: 9px;
     box-shadow: 0 18px 40px #142b3a22;
   }
-  .mobile-nav button {
+  .mobile-nav :is(button, a) {
     border: 0;
     border-bottom: 1px solid #edf0ef;
     background: white;
@@ -6295,7 +6295,7 @@ dialog[open].photo-viewer {
     font-size: 12px;
     font-weight: 750;
   }
-  .mobile-nav button:last-child {
+  .mobile-nav :is(button, a):last-child {
     border-bottom: 0;
     color: var(--coral);
   }
@@ -6484,7 +6484,7 @@ dialog[open].photo-viewer {
     padding: 9px;
     box-shadow: 0 18px 40px #142b3a22;
   }
-  .mobile-nav button {
+  .mobile-nav :is(button, a) {
     border: 0;
     background: white;
     text-align: left;
@@ -6494,7 +6494,7 @@ dialog[open].photo-viewer {
     font-weight: 750;
     border-bottom: 1px solid #edf0ef;
   }
-  .mobile-nav button:last-child {
+  .mobile-nav :is(button, a):last-child {
     border-bottom: 0;
     color: var(--coral);
   }
@@ -6741,7 +6741,7 @@ footer .logo {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.site-footer nav button {
+.site-footer nav :is(button, a) {
   min-height: 34px;
   padding: 6px 0;
   border: 0;
@@ -6750,8 +6750,8 @@ footer .logo {
   font: inherit;
   text-align: left;
 }
-.site-footer nav button:hover,
-.site-footer nav button:focus-visible {
+.site-footer nav :is(button, a):hover,
+.site-footer nav :is(button, a):focus-visible {
   color: white;
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -6814,7 +6814,7 @@ footer .logo {
   .footer-brand {
     grid-column: auto;
   }
-  .site-footer nav button {
+  .site-footer nav :is(button, a) {
     width: 100%;
     min-height: 44px;
   }
@@ -7681,6 +7681,31 @@ footer .logo {
 .operations-card > * + * { margin-top: 0.5rem; }
 .operations-card ol { padding-left: 1.25rem; list-style: decimal; }
 .operations-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.ebuy-pagination {
+  align-items: center;
+  margin-block: 1rem;
+}
+.ebuy-pagination button {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: white;
+  color: var(--ink);
+}
+.ebuy-pagination button:disabled { opacity: 0.55; }
+.policy-page {
+  width: min(100% - 2rem, 45rem);
+  margin: 3rem auto;
+  line-height: 1.65;
+}
+.policy-page h1 {
+  margin-block: 0.75rem 1.75rem;
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  line-height: 1.15;
+}
+.policy-page h2 { margin-bottom: 0.35rem; font-size: 1.25rem; }
+.policy-page section { margin-bottom: 1.5rem; }
+.policy-page a { text-decoration: underline; text-underline-offset: 0.2em; }
 .operations-card :is(button, summary), .operations-form button { cursor: pointer; }
 .operations-card :is(p, li) { white-space: pre-wrap; }
 @media (max-width: 560px) {

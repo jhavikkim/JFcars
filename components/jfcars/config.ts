@@ -1956,10 +1956,6 @@ export const flowCopy = {
     contactSend: 'Send message',
     contactSent: 'Thank you. Your message has been sent to the JFcars team.',
     contactError: 'Your message could not be sent. Please try again.',
-    privacyText:
-      'Marketplace requests and signed-in profile details—including contact, location and language preferences—are stored securely for service delivery. Device preferences may also be stored locally.',
-    termsText:
-      'All requests remain subject to inspection, seller confirmation, payment, delivery and local registration requirements. JFcars does not issue refunds.',
     sellTitle: 'List your vehicle',
     sellText:
       'Share the essentials. The JFcars team will review your listing before it goes live.',
@@ -2032,10 +2028,6 @@ export const flowCopy = {
     contactSend: 'Envoyer le message',
     contactSent: 'Merci. Votre message a été envoyé à l’équipe JFcars.',
     contactError: 'Votre message n’a pas pu être envoyé. Réessayez.',
-    privacyText:
-      'Les demandes et les informations du profil connecté—notamment le contact, la localisation et la langue—sont conservées pour assurer le service. Certaines préférences peuvent aussi être stockées sur cet appareil.',
-    termsText:
-      'Toute demande reste soumise à l’inspection, à la confirmation du vendeur, au paiement, à la livraison et aux règles locales d’immatriculation. JFcars n’effectue aucun remboursement.',
     sellTitle: 'Publier votre véhicule',
     sellText:
       'Partagez l’essentiel. L’équipe JFcars vérifiera votre annonce avant publication.',
@@ -2106,10 +2098,6 @@ export const flowCopy = {
     contactSend: 'Enviar mensaje',
     contactSent: 'Gracias. Tu mensaje ha sido enviado al equipo de JFcars.',
     contactError: 'No se pudo enviar el mensaje. Inténtalo de nuevo.',
-    privacyText:
-      'Las solicitudes y los datos del perfil conectado—incluidos contacto, ubicación e idioma—se guardan para prestar el servicio. Algunas preferencias también pueden guardarse en este dispositivo.',
-    termsText:
-      'Toda solicitud está sujeta a inspección, confirmación del vendedor, pago, entrega y requisitos locales de matriculación. JFcars no realiza reembolsos.',
     sellTitle: 'Publica tu vehículo',
     sellText:
       'Comparte lo esencial. El equipo de JFcars revisará el anuncio antes de publicarlo.',
@@ -2182,10 +2170,6 @@ export const flowCopy = {
     contactSend: 'Enviar mensagem',
     contactSent: 'Obrigado. A sua mensagem foi enviada à equipa JFcars.',
     contactError: 'Não foi possível enviar a sua mensagem. Tente novamente.',
-    privacyText:
-      'Os pedidos do mercado e os dados do perfil com sessão iniciada — incluindo preferências de contacto, localização e idioma — são guardados de forma segura para a prestação do serviço. Algumas preferências do dispositivo também podem ser guardadas localmente.',
-    termsText:
-      'Todos os pedidos continuam sujeitos a inspeção, confirmação do vendedor, pagamento, entrega e requisitos locais de matrícula. A JFcars não efetua reembolsos.',
     sellTitle: 'Anuncie o seu veículo',
     sellText:
       'Partilhe as informações essenciais. A equipa JFcars analisará o seu anúncio antes da publicação.',

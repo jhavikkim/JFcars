@@ -6,12 +6,13 @@ import {
   sourceCurrencies,
   sourceMarkets,
   urgencies,
-  type EBuyRequest,
+  type EBuyPage,
 } from '@/lib/ebuy';
 import type { Lang } from '@/lib/marketplace/types';
 import { requestJson } from '../request-json';
 import { EBuyStaffUpdate } from './StaffUpdate';
-import { statusCopy } from './status-copy';
+import { statusCopy } from '@/lib/ebuy-status-copy';
+import { accessibilityCopy } from '@/components/jfcars/config';
 
 const ebuyCopy = {
   en: [
@@ -175,20 +176,30 @@ export function EBuyPanel({
   ] = ebuyCopy[lang];
   const [intro, customs, goods, shipping, total, customsAcceptance, due] =
     quoteCopy[lang];
-  const [requests, setRequests] = useState<EBuyRequest[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageData, setPageData] = useState<EBuyPage>({
+    requests: [],
+    hasNextPage: false,
+  });
+  const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(signedIn);
   const url = admin ? '/api/ebuy?admin=1' : '/api/ebuy';
+  const listUrl = `${url}${admin ? '&' : '?'}page=${page}`;
+  const [pagesLabel, pageLabel] = {
+    en: ['eBuy request pages', `Page ${page}`],
+    fr: ['Pages des demandes eBuy', `Page ${page}`],
+    es: ['Páginas de solicitudes eBuy', `Página ${page}`],
+    pt: ['Páginas de pedidos eBuy', `Página ${page}`],
+  }[lang];
   useEffect(() => {
     if (!signedIn) return;
     const controller = new AbortController();
-    void requestJson<{ requests: EBuyRequest[] }>(
-      url,
-      undefined,
-      controller.signal,
-    )
-      .then((data) => setRequests(data.requests))
+    void requestJson<EBuyPage>(listUrl, undefined, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setPageData(data);
+      })
       .catch(() => {
         if (!controller.signal.aborted) setError(failure);
       })
@@ -196,7 +207,14 @@ export function EBuyPanel({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [signedIn, url, failure]);
+  }, [signedIn, listUrl, refresh, failure]);
+
+  function changePage(nextPage: number) {
+    setError('');
+    setLoading(true);
+    setPageData({ requests: [], hasNextPage: false });
+    setPage(nextPage);
+  }
 
   async function save(body: object, form?: HTMLFormElement) {
     setError('');
@@ -204,9 +222,11 @@ export function EBuyPanel({
     try {
       await requestJson(url, body);
       form?.reset();
-      setRequests(
-        (await requestJson<{ requests: EBuyRequest[] }>(url)).requests,
-      );
+      if (form && page !== 1) changePage(1);
+      else {
+        setLoading(true);
+        setRefresh((version) => version + 1);
+      }
     } catch (problem) {
       setError(admin && problem instanceof Error ? problem.message : failure);
     } finally {
@@ -298,7 +318,7 @@ export function EBuyPanel({
                   ))}
                 </select>
               </label>
-              <button className="dialog-primary" disabled={busy}>
+              <button className="dialog-primary" disabled={busy || loading}>
                 {submit}
               </button>
             </form>
@@ -310,8 +330,8 @@ export function EBuyPanel({
           )}
           {!admin && <h3>{yours}</h3>}
           <div aria-busy={loading}>
-            {!loading && !requests.length && !error && <p>{empty}</p>}
-            {requests.map((item) => {
+            {!loading && !pageData.requests.length && !error && <p>{empty}</p>}
+            {pageData.requests.map((item) => {
               const safeLink = productUrl(item.product_url);
               return (
                 <article className="operations-card" key={item.id}>
@@ -385,12 +405,15 @@ export function EBuyPanel({
                         {customsAcceptance}
                       </label>
                       <div className="operations-actions">
-                        <button className="dialog-primary" disabled={busy}>
+                        <button
+                          className="dialog-primary"
+                          disabled={busy || loading}
+                        >
                           {approve}
                         </button>
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={busy || loading}
                           onClick={() =>
                             void save({
                               action: 'decide',
@@ -409,7 +432,7 @@ export function EBuyPanel({
                     <EBuyStaffUpdate
                       key={item.last_event_id}
                       item={item}
-                      busy={busy}
+                      busy={busy || loading}
                       save={save}
                     />
                   )}
@@ -429,6 +452,28 @@ export function EBuyPanel({
               );
             })}
           </div>
+          {(page > 1 || pageData.hasNextPage) && (
+            <nav
+              className="operations-actions ebuy-pagination"
+              aria-label={pagesLabel}
+            >
+              <button
+                type="button"
+                disabled={page === 1 || busy || loading}
+                onClick={() => changePage(page - 1)}
+              >
+                {accessibilityCopy[lang].previousPage}
+              </button>
+              <span role="status">{pageLabel}</span>
+              <button
+                type="button"
+                disabled={!pageData.hasNextPage || busy || loading}
+                onClick={() => changePage(page + 1)}
+              >
+                {accessibilityCopy[lang].nextPage}
+              </button>
+            </nav>
+          )}
         </>
       )}
     </section>

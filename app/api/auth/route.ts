@@ -13,6 +13,7 @@ import { env } from 'cloudflare:workers';
 import { emailLanguage, sendPasswordResetEmail, sendVerificationEmail, type EmailLanguage } from '@/lib/email';
 import { ensureDatabase, json, sameOrigin } from '@/lib/site-db';
 import { readJsonObject } from '@/lib/request-body';
+import { rateLimitClientIp } from '@/lib/client-ip';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,7 @@ const encoder = new TextEncoder();
 
 type AuthEnvironment = {
   JFCARS_ADMIN_EMAILS?: string;
+  JFCARS_CLIENT_IP_SOURCE?: string;
 };
 
 function safeName(value: unknown) {
@@ -32,14 +34,6 @@ function safeName(value: unknown) {
     .trim()
     .replace(/\s+/g, ' ')
     .slice(0, 100);
-}
-
-function requestIp(request: Request) {
-  return (
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown'
-  );
 }
 
 async function digest(value: string) {
@@ -57,7 +51,8 @@ async function rateLimited(
   identity: string,
   limit: number,
 ) {
-  const key = `auth:${action}:${await digest(`${requestIp(request)}:${identity}`)}`;
+  const ip = rateLimitClientIp(request.headers, (env as AuthEnvironment).JFCARS_CLIENT_IP_SOURCE);
+  const key = `auth:${action}:${await digest(`${ip}:${identity}`)}`;
   const now = Math.floor(Date.now() / 1000);
   const windowStart = now - (now % 3600);
   await db
@@ -192,10 +187,10 @@ export async function POST(request: Request) {
         db
           .prepare(
             `INSERT INTO user_profiles
-             (user_id, name, preferred_currency, updated_at)
-             VALUES (?, ?, 'XAF', CURRENT_TIMESTAMP)`,
+             (user_id, name, preferred_language, preferred_currency, updated_at)
+             VALUES (?, ?, ?, 'XAF', CURRENT_TIMESTAMP)`,
           )
-          .bind(userId, name),
+          .bind(userId, name, language),
       ]);
       const token = await createEmailVerificationToken(db, userId);
       try {

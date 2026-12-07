@@ -38,7 +38,7 @@ Mailbox responsibilities are:
 
 - `jfcars@justandfun.com`: general JFcars and administrative correspondence.
 - `contact@justandfun.com`: customer support, contact form follow-up and replies.
-- `sales@justandfun.com`: vehicle, rental, parts and quotation requests.
+- `sales@justandfun.com`: vehicle, rental, parts and quotation requests, including eBuy quote approvals and declines.
 - `noreply@justandfun.com`: automated verification and status messages only.
 - `infos@justandfun.com`: optional informational alias, preferably forwarded to
   the contact mailbox rather than advertised as another support channel.
@@ -51,6 +51,10 @@ Open <http://127.0.0.1:3010>. The port is loopback-only so public traffic must
 arrive through Nginx or another reverse proxy. Stop the stack with
 `docker compose down`. Add `-v` only when you intentionally want to erase the
 local database, uploaded media, and other Miniflare state.
+
+For the self-hosted stack, the reverse proxy must replace `X-Real-IP` with a
+trusted client address. JFcars uses this header for the Docker rate limits.
+Follow the [Nginx setup](docs/nginx.md) before exposing the service.
 
 For server updates, pull the new revision and rebuild without deleting the
 named volume:
@@ -65,7 +69,8 @@ compile pages on demand. Bundled images are served directly instead of through
 the framework image-optimizer endpoint.
 
 JFcars owns its email/password authentication and server-side sessions. New
-accounts receive the customer role. To bootstrap administrators without
+accounts receive the `user` role (customer-facing access). The other role is
+`admin`. To bootstrap administrators without
 manually editing D1, list their exact addresses in the server `.env`:
 
 ```dotenv

@@ -175,8 +175,12 @@ export async function notifyCustomer(to: string, subject: string, text: string) 
   }
 }
 
-export async function notifyEBuyTeam(id: string, productName: string) {
+export async function notifyEBuyTeam(id: string, productName: string, status: 'submitted' | 'approved' | 'declined') {
   const to = (env as EmailEnvironment).JFCARS_SALES_EMAIL?.trim() || JFCARS_EMAILS.sales;
-  await notifyCustomer(to, 'New JFcars eBuy request',
-    `${productName}\nRequest: ${id}\nCheck availability and the current price within 24 hours.\n${publicSiteUrl()}`);
+  const [subject, action] = {
+    submitted: ['New JFcars eBuy request', 'Check availability and the current price within 24 hours.'],
+    approved: ['JFcars eBuy quote approved', 'The customer approved the quote and acknowledged responsibility for customs charges.'],
+    declined: ['JFcars eBuy quote declined', 'The customer declined the quote.'],
+  }[status];
+  await notifyCustomer(to, subject, `${productName}\nRequest: ${id}\n${action}\n\nOpen Admin → eBuy at ${publicSiteUrl()}`);
 }

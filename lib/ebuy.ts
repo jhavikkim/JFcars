@@ -49,6 +49,9 @@ export type EBuyRequest = {
   customer_email?: string;
 };
 
+export const ebuyPageSize = 50;
+export type EBuyPage = { requests: EBuyRequest[]; hasNextPage: boolean };
+
 export const adminTransitions: Partial<
   Record<EBuyStatus, readonly EBuyStatus[]>
 > = {

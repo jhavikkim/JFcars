@@ -1,4 +1,4 @@
-import type { EBuyStatus } from '@/lib/ebuy';
+import type { EBuyStatus } from './ebuy';
 import type { Lang } from '@/lib/marketplace/types';
 
 export const statusCopy: Record<EBuyStatus, Record<Lang, string>> = {

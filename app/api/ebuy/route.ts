@@ -1,15 +1,23 @@
 import {
   adminTransitions,
   deliveryQuote,
+  ebuyPageSize,
   ebuyStatuses,
   productUrl,
   sourceCurrencies,
   sourceMarkets,
   urgencies,
   type EBuyRequest,
+  type EBuyPage,
 } from '@/lib/ebuy';
 import { ensureDatabase, json, requestUser, sameOrigin } from '@/lib/site-db';
-import { notifyCustomer, notifyEBuyTeam, publicSiteUrl } from '@/lib/email';
+import {
+  emailLanguage,
+  notifyCustomer,
+  notifyEBuyTeam,
+  publicSiteUrl,
+} from '@/lib/email';
+import { ebuyCustomerEmail } from '@/lib/ebuy-email';
 import { readJsonObject } from '@/lib/request-body';
 
 export const dynamic = 'force-dynamic';
@@ -17,30 +25,41 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const user = await requestUser(request);
   if (!user) return json({ error: 'Sign in required' }, { status: 401 });
-  const admin = new URL(request.url).searchParams.get('admin') === '1';
+  const params = new URL(request.url).searchParams;
+  const admin = params.get('admin') === '1';
   if (admin && user.role !== 'admin')
     return json({ error: 'Admin access required' }, { status: 403 });
+  const page = params.get('page') ?? '1';
+  const offset = (Number(page) - 1) * ebuyPageSize;
+  if (!/^[1-9]\d*$/.test(page) || !Number.isSafeInteger(offset))
+    return json({ error: 'Invalid page number' }, { status: 400 });
   const db = await ensureDatabase();
   const query =
     db.prepare(`SELECT r.*${admin ? ', u.email AS customer_email' : ''}
     FROM ebuy_requests r JOIN auth_users u ON u.id = r.user_id
     ${admin ? '' : 'WHERE r.user_id = ?'}
     ORDER BY ${admin ? "CASE WHEN r.status = 'submitted' THEN 0 ELSE 1 END, CASE WHEN r.status = 'submitted' THEN r.created_at END ASC," : ''}
-      r.created_at DESC, r.id LIMIT 50`);
-  const result = await (admin ? query : query.bind(user.id)).all<EBuyRequest>();
-  if (!result.results.length) return json({ requests: [] });
-  const ids = result.results.map(({ id }) => id);
+      r.created_at DESC, r.id LIMIT ? OFFSET ?`);
+  const pagination = [ebuyPageSize + 1, offset];
+  const result = await (
+    admin ? query.bind(...pagination) : query.bind(user.id, ...pagination)
+  ).all<EBuyRequest>();
+  const rows = result.results.slice(0, ebuyPageSize);
+  if (!rows.length)
+    return json({ requests: [], hasNextPage: false } satisfies EBuyPage);
+  const ids = rows.map(({ id }) => id);
   const history = await db
     .prepare(`SELECT request_id, status, details, created_at FROM ebuy_events
     WHERE request_id IN (${ids.map(() => '?').join(',')}) ORDER BY created_at, rowid`)
     .bind(...ids)
     .all<EBuyRequest['events'][number] & { request_id: string }>();
   return json({
-    requests: result.results.map((row) => ({
+    hasNextPage: result.results.length > ebuyPageSize,
+    requests: rows.map((row) => ({
       ...row,
       events: history.results.filter((event) => event.request_id === row.id),
     })),
-  });
+  } satisfies EBuyPage);
 }
 
 export async function POST(request: Request) {
@@ -110,7 +129,7 @@ export async function POST(request: Request) {
         SELECT ?, id, status FROM ebuy_requests WHERE id = ? AND last_event_id = ?`)
         .bind(eventId, id, eventId),
     ]);
-    if (created.meta.changes) await notifyEBuyTeam(id, name);
+    if (created.meta.changes) await notifyEBuyTeam(id, name, 'submitted');
     return created.meta.changes
       ? json({ id }, { status: 201 })
       : json({ error: 'Daily request limit reached.' }, { status: 429 });
@@ -127,10 +146,12 @@ export async function POST(request: Request) {
   if (!id || !expectedEvent || !status)
     return json({ error: 'Invalid update' }, { status: 400 });
   const current = await db
-    .prepare(`SELECT r.*, u.email AS customer_email FROM ebuy_requests r
-    JOIN auth_users u ON u.id = r.user_id WHERE r.id = ? AND (? = 1 OR r.user_id = ?)`)
+    .prepare(`SELECT r.*, u.email AS customer_email, p.preferred_language AS customer_language
+    FROM ebuy_requests r JOIN auth_users u ON u.id = r.user_id
+    LEFT JOIN user_profiles p ON p.user_id = r.user_id
+    WHERE r.id = ? AND (? = 1 OR r.user_id = ?)`)
     .bind(id, admin ? 1 : 0, user.id)
-    .first<EBuyRequest>();
+    .first<EBuyRequest & { customer_language: string | null }>();
   if (!current) return json({ error: 'Request not found' }, { status: 404 });
   const permitted = admin
     ? adminTransitions[current.status]?.includes(status)
@@ -216,11 +237,17 @@ export async function POST(request: Request) {
       { error: 'Request changed. Reload and try again.' },
       { status: 409 },
     );
-  if (admin && current.customer_email)
-    await notifyCustomer(
-      current.customer_email,
-      'JFcars eBuy update',
-      `${current.product_name}\n${status}\n${quote ? `Goods + shipping: ${quote.total} XAF. Customs charges are excluded and paid by the customer.\n` : ''}${publicSiteUrl()}/?view=ebuy`,
-    );
+  if (admin && current.customer_email) {
+    const message = ebuyCustomerEmail({
+      product: current.product_name,
+      status,
+      quoteTotal: quote?.total,
+      lang: emailLanguage(current.customer_language),
+      origin: publicSiteUrl(),
+    });
+    await notifyCustomer(current.customer_email, message.subject, message.text);
+  } else if (!admin && (status === 'approved' || status === 'declined')) {
+    await notifyEBuyTeam(id, current.product_name, status);
+  }
   return json({ ok: true });
 }

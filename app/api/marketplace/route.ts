@@ -13,6 +13,7 @@ import {
   replaceMarketplace,
 } from '@/lib/marketplace-store';
 import { readJsonObject } from '@/lib/request-body';
+import { rateLimitClientIp } from '@/lib/client-ip';
 import { isValidEmailAddress, normalizePhoneNumber, normalizeWhatsAppNumber } from '@/lib/contact';
 import {
   galleryItemLimit,
@@ -80,11 +81,10 @@ async function rateLimited(
   limit: number,
   userId?: string | null,
 ) {
-  const identity =
-    userId ||
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'anonymous';
+  const identity = userId || rateLimitClientIp(
+    request.headers,
+    (env as { JFCARS_CLIENT_IP_SOURCE?: string }).JFCARS_CLIENT_IP_SOURCE,
+  );
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(identity),

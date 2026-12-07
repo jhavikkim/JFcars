@@ -22,6 +22,7 @@ await run('npm', ['run', 'db:local:migrate']);
 const secretFile = new URL('../dist/server/.dev.vars', import.meta.url);
 await mkdir(new URL('../dist/server/', import.meta.url), { recursive: true });
 const bindings = [
+  'JFCARS_CLIENT_IP_SOURCE',
   'RESEND_API_KEY',
   'JFCARS_FROM_EMAIL',
   'JFCARS_REPLY_TO_EMAIL',

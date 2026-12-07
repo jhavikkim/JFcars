@@ -4,7 +4,7 @@ import {
   type EBuyRequest,
   type EBuyStatus,
 } from '@/lib/ebuy';
-import { statusCopy } from './status-copy';
+import { statusCopy } from '@/lib/ebuy-status-copy';
 
 export function EBuyStaffUpdate({
   item,

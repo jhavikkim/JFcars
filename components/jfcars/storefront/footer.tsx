@@ -2,7 +2,7 @@ import { MapPin } from 'lucide-react';
 import { type Lang, footerCopy } from '@/components/jfcars/config';
 import { JFCARS_EMAILS } from '@/lib/brand';
 import { mailtoHref } from '@/lib/contact';
-import type { InfoTopic, MarketplaceMode, StorefrontPanel } from './header';
+import type { MarketplaceMode, StorefrontPanel } from './header';
 
 export function StorefrontFooter({
   lang,
@@ -21,7 +21,7 @@ export function StorefrontFooter({
   galleryNavigate: () => void;
   informationNavigate: (page: 'about' | 'contact' | 'ebuy') => void;
   setPanel: (panel: StorefrontPanel) => void;
-  setInfoTopic: (topic: InfoTopic) => void;
+  setInfoTopic: (topic: 'help') => void;
 }) {
   return (
     <footer className="site-footer">
@@ -78,12 +78,12 @@ export function StorefrontFooter({
         </nav>
         <nav aria-label={footerCopy[lang].legal}>
           <h2>{footerCopy[lang].legal}</h2>
-          <button onClick={() => setInfoTopic('privacy')}>
+          <a href={`/policies/privacy?lang=${lang}`}>
             {footerCopy[lang].privacy}
-          </button>
-          <button onClick={() => setInfoTopic('terms')}>
+          </a>
+          <a href={`/policies/terms?lang=${lang}`}>
             {footerCopy[lang].terms}
-          </button>
+          </a>
         </nav>
       </div>
       <div className="footer-bottom">

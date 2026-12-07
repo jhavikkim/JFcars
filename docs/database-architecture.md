@@ -232,6 +232,7 @@ transition and rollback compatibility and should not receive new features.
 | Schema definition   | `db/schema.ts`                                    | Same committed schema                            |
 | Migrations          | `drizzle/*.sql` applied before startup            | Same, applied before every container startup     |
 | Admin authorization | `auth_users.role = 'admin'`                       | Same; there is no development bypass             |
+| Regular accounts    | `auth_users.role = 'user'`                         | Same; the interface may refer to users as customers |
 | User identity       | JFcars email/password and `auth_sessions`          | Same, through an HttpOnly secure session cookie  |
 | Languages           | `en`, `fr`, `es`, `pt`                            | Same                                             |
 | Currencies          | `XAF`, `USD`, `EUR`, `AOA`                        | Same; canonical stored prices remain XAF         |
