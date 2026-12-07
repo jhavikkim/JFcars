@@ -144,9 +144,32 @@ test('advertises only public pages and cars to crawlers', async ({
   expect(sitemap.ok()).toBeTruthy();
   const xml = await sitemap.text();
   expect(xml).toContain(`<loc>${baseURL}/policies/privacy</loc>`);
-  expect(xml).toContain(`<loc>${baseURL}/cars/9001</loc>`);
+  const carUrl = `${baseURL}/cars/9001`;
+  const languages = ['en', 'fr', 'es', 'pt'];
+  const alternates = languages.map((language) => [
+    language,
+    language === 'en' ? carUrl : `${carUrl}?lang=${language}`,
+  ]);
+  const entries = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
+  expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+  for (const [, url] of alternates) {
+    const matches = entries.filter((entry) =>
+      entry.includes(`<loc>${url}</loc>`),
+    );
+    expect(matches).toHaveLength(1);
+    for (const [language, href] of [...alternates, ['x-default', carUrl]]) {
+      expect(matches[0]).toContain(
+        `<xhtml:link rel="alternate" hreflang="${language}" href="${href}" />`,
+      );
+    }
+    const page = await request.get(url);
+    expect(page.ok()).toBeTruthy();
+    const html = await page.text();
+    expect(html).toContain(`<link rel="canonical" href="${url}"`);
+  }
   expect(xml).not.toContain('/cars/1</loc>');
   expect(xml).not.toContain('reset-password');
+  expect(xml).not.toContain('/cars/9003');
 });
 
 test('loads a different dictionary when language changes and remembers it on return', async ({

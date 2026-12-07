@@ -13,10 +13,10 @@ import {
   numberFor,
 } from '@/components/jfcars/config';
 import { loadDictionary } from '@/components/jfcars/locales';
-import { carPagePath } from '@/lib/car-links';
+import { carPageAlternates, carPagePath } from '@/lib/car-links';
 import { showSampleListings } from '@/lib/catalog';
 import { whatsappHref } from '@/lib/contact';
-import { publicSiteUrl } from '@/lib/email';
+import { storefrontOrigin } from '@/lib/site-origin';
 import {
   ensureNormalizedData,
   readStorefrontPresentation,
@@ -75,22 +75,7 @@ const getCar = cache(async (raw: string) => {
 });
 
 async function carPageOrigin() {
-  const requestHeaders = await headers();
-  // Use the request origin for the Sites preview and local QA. The configured
-  // public origin is authoritative on the self-hosted deployment.
-  const host = requestHeaders.get('host') || '';
-  const previewHost = 'jfcars.jhavik-kim.chatgpt.site';
-  if (
-    host === previewHost ||
-    requestHeaders.get('x-forwarded-host') === previewHost
-  )
-    return `https://${previewHost}`;
-  if (
-    /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) &&
-    requestHeaders.get('x-forwarded-host') === null
-  )
-    return `http://${host}`;
-  return publicSiteUrl();
+  return storefrontOrigin(await headers());
 }
 
 async function pageData({ params, searchParams }: PageProps) {
@@ -122,12 +107,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     description: summary,
     alternates: {
       canonical,
-      languages: Object.fromEntries(
-        Object.keys(words).map((lang) => [
-          lang,
-          new URL(carPagePath(car.id, pageLanguage(lang)), origin),
-        ]),
-      ),
+      languages: carPageAlternates(car.id, origin),
     },
     openGraph: {
       type: 'website',
