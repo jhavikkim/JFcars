@@ -80,6 +80,8 @@ export function StorefrontHeader({
   const [mobileMenu, setMobileMenu] = useState(false);
   const [marketMenuOpen, setMarketMenuOpen] = useState(false);
   const marketSelectorRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLElement>(null);
+  const menuToggleRef = useRef<HTMLButtonElement>(null);
   const u = dictionary.ui;
   const t = dictionary.copy;
   const a = dictionary.accessibilityCopy;
@@ -106,6 +108,30 @@ export function StorefrontHeader({
       window.removeEventListener('keydown', closeWithKeyboard);
     };
   }, [marketMenuOpen]);
+  useEffect(() => {
+    if (!mobileMenu) return;
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        !mobileMenuRef.current?.contains(target) &&
+        !menuToggleRef.current?.contains(target)
+      ) {
+        setMobileMenu(false);
+      }
+    };
+    const closeWithKeyboard = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMobileMenu(false);
+      menuToggleRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    window.addEventListener('keydown', closeWithKeyboard);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      window.removeEventListener('keydown', closeWithKeyboard);
+    };
+  }, [mobileMenu]);
   const currencyCode = (
     {
       XAF: 'FCFA',
@@ -336,9 +362,12 @@ export function StorefrontHeader({
             </button>
           )}
           <button
+            ref={menuToggleRef}
             className="menu"
+            type="button"
             aria-label={a.menu}
             aria-expanded={mobileMenu}
+            aria-controls="jfcars-mobile-menu"
             onClick={() => setMobileMenu((v) => !v)}
           >
             {mobileMenu ? <X /> : <Menu />}
@@ -346,7 +375,7 @@ export function StorefrontHeader({
         </div>
       </header>
       {mobileMenu && (
-        <nav className="mobile-nav">
+        <nav className="mobile-nav" id="jfcars-mobile-menu" ref={mobileMenuRef}>
           <button
             onClick={() => {
               setPanel(user ? 'profile' : 'auth');
@@ -380,7 +409,12 @@ export function StorefrontHeader({
             {u.parts}
           </button>
           <button onClick={() => navigateInfo('ebuy')}>eBuy</button>
-          <button onClick={galleryNavigate}>
+          <button
+            onClick={() => {
+              setMobileMenu(false);
+              galleryNavigate();
+            }}
+          >
             {dictionary.galleryCopy.nav}
           </button>
           <button

@@ -3,6 +3,48 @@ import { expect, test, type Page } from '@playwright/test';
 const fixturePassword = 'browser-tests-only-2026';
 const newEmail = 'new-buyer@example.test';
 
+test('dismisses the mobile menu from outside, with Escape, and on navigation', async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto('/');
+    const toggle = page.getByRole('button', { name: 'Menu', exact: true });
+    const menu = page.locator('#jfcars-mobile-menu');
+
+    await toggle.tap();
+    await expect(menu).toBeVisible();
+    const bounds = await menu.boundingBox();
+    expect(bounds).not.toBeNull();
+    await page.touchscreen.tap(4, bounds!.y + 32);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await toggle.tap();
+    await menu.getByRole('button', { name: 'Gallery & shipping' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+    await expect(menu).toHaveCount(0);
+
+    await toggle.tap();
+    await menu.getByRole('button', { name: 'Gallery & shipping' }).tap();
+    await expect(
+      page.getByRole('heading', {
+        name: 'Real photos. Clear shipping updates.',
+      }),
+    ).toBeVisible();
+    await expect(menu).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
 async function signIn(page: Page, email: string) {
   const auth = page.getByRole('dialog');
   if (!(await auth.isVisible()))
