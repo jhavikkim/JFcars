@@ -12,6 +12,7 @@ import {
   money,
   numberFor,
 } from '@/components/jfcars/config';
+import { loadDictionary } from '@/components/jfcars/locales';
 import { carPagePath } from '@/lib/car-links';
 import { showSampleListings } from '@/lib/catalog';
 import { whatsappHref } from '@/lib/contact';
@@ -97,16 +98,17 @@ async function pageData({ params, searchParams }: PageProps) {
   const car = await getCar(id);
   const locale = pageLanguage(lang);
   const name = `${car.year} ${car.make} ${car.model}`;
+  const { vocabulary } = await loadDictionary(locale);
   const price = money(car.price, locale, 'XAF');
-  const location = carPlace(car, locale);
+  const location = carPlace(car, vocabulary);
   const title = `${name} · ${price}`;
   const summary = [
     price,
     location,
     `${numberFor(car.km, locale)} ${words[locale].mileage}`,
-    localize(car.fuel, locale),
+    localize(car.fuel, vocabulary),
   ].join(' · ');
-  return { car, locale, name, title, price, location, summary };
+  return { car, locale, name, title, price, location, summary, vocabulary };
 }
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
@@ -146,7 +148,8 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 }
 
 export default async function CarPage(props: PageProps) {
-  const { car, locale, name, title, price, location } = await pageData(props);
+  const { car, locale, name, title, price, location, vocabulary } =
+    await pageData(props);
   const labels = words[locale];
   const lifecycle = listingStatusCopy[locale];
   const href = new URL(carPagePath(car.id, locale), await carPageOrigin()).href;
@@ -191,7 +194,7 @@ export default async function CarPage(props: PageProps) {
           <p className="car-page-price">{price}</p>
           <p>
             {location} · {numberFor(car.km, locale)} {labels.mileage} ·{' '}
-            {localize(car.fuel, locale)}
+            {localize(car.fuel, vocabulary)}
           </p>
           <CarPageActions
             id={car.id}

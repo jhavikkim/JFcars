@@ -1,5 +1,7 @@
 'use client';
 
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
+
 import Image from 'next/image';
 import {
   type Dispatch,
@@ -31,12 +33,7 @@ import {
   localize,
   numberFor,
   carPlace,
-  accessibilityCopy,
   formValue,
-  ui,
-  marketCopy,
-  flowCopy,
-  compareCopy,
 } from '@/components/jfcars/config';
 import { useDialog } from '@/components/jfcars/useDialog';
 import { whatsappHref } from '@/lib/contact';
@@ -74,8 +71,9 @@ export function VehicleDetails({
   onInquiry: (inquiry: SellerInquiry) => Promise<boolean>;
   whatsappNumber?: string;
 }) {
-  const u = ui[lang];
-  const m = marketCopy[lang];
+  const dictionary = useStorefrontDictionary();
+  const u = dictionary.ui;
+  const m = dictionary.marketCopy;
   const images = Array.from(
     new Set([car.image, ...(car.images || [])].filter(Boolean)),
   );
@@ -373,25 +371,31 @@ export function VehicleDetails({
   const specs = [
     [labels.year, car.year],
     [labels.mileage, `${numberFor(car.km, lang)} km`],
-    [labels.fuel, localize(car.fuel, lang)],
-    [labels.body, localize(car.body, lang)],
-    [labels.gearbox, localize(car.transmission || 'Automatic', lang)],
+    [labels.fuel, localize(car.fuel, dictionary.vocabulary)],
+    [labels.body, localize(car.body, dictionary.vocabulary)],
+    [
+      labels.gearbox,
+      localize(car.transmission || 'Automatic', dictionary.vocabulary),
+    ],
     [labels.drive, car.drivetrain || 'FWD'],
-    [labels.color, localize(car.color, lang)],
+    [labels.color, localize(car.color, dictionary.vocabulary)],
     [labels.seats, car.seats || 5],
     [
       labels.source,
       car.origin === 'abroad'
-        ? localize('Abroad', lang)
-        : localize('Local', lang),
+        ? localize('Abroad', dictionary.vocabulary)
+        : localize('Local', dictionary.vocabulary),
     ],
     [
       labels.engine,
       Number(car.engineLitres || 0) === 0
-        ? localize('Electric', lang)
+        ? localize('Electric', dictionary.vocabulary)
         : `${car.engineLitres} L`,
     ],
-    [labels.sellerType, localize(car.sellerType || 'Dealer', lang)],
+    [
+      labels.sellerType,
+      localize(car.sellerType || 'Dealer', dictionary.vocabulary),
+    ],
   ];
   const detailSections = [
     [labels.sections[0], 'detail-photos'],
@@ -482,7 +486,7 @@ export function VehicleDetails({
                 {lifecycle.verified}
               </strong>
             ) : (
-              localize(car.sellerType || 'Dealer', lang)
+              localize(car.sellerType || 'Dealer', dictionary.vocabulary)
             )}
           </p>
           <h2>
@@ -503,12 +507,12 @@ export function VehicleDetails({
           <p>{labels.desc}</p>
           <strong>
             {mode === 'rent'
-              ? `${money(rentalRate(car), lang, currency, currencyRates)}/${flowCopy[lang].day}`
+              ? `${money(rentalRate(car), lang, currency, currencyRates)}/${dictionary.flowCopy.day}`
               : money(car.price, lang, currency, currencyRates)}
           </strong>
           <div className="detail-location">
             <MapPin />
-            {carPlace(car, lang)}
+            {carPlace(car, dictionary.vocabulary)}
           </div>
           {car.origin === 'abroad' && (
             <p className="detail-import-note">
@@ -698,11 +702,11 @@ export function VehicleDetails({
               <h3>{u.seller}</h3>
               <p>
                 JFcars Marketplace ·{' '}
-                {localize(car.sellerType || 'Dealer', lang)}
+                {localize(car.sellerType || 'Dealer', dictionary.vocabulary)}
               </p>
             </div>
           </div>
-          <b>{carPlace(car, lang)}</b>
+          <b>{carPlace(car, dictionary.vocabulary)}</b>
         </div>
         {recommendations.similar.length > 0 && (
           <section className="detail-recommendations" id="detail-similar">
@@ -762,8 +766,8 @@ export function VehicleDetails({
           photosLabel={labels.photos}
           viewAllLabel={labels.viewAll}
           closeLabel={u.close}
-          previousLabel={accessibilityCopy[lang].previousPhoto}
-          nextLabel={accessibilityCopy[lang].nextPhoto}
+          previousLabel={dictionary.accessibilityCopy.previousPhoto}
+          nextLabel={dictionary.accessibilityCopy.nextPhoto}
           close={() => setViewerOpen(false)}
         />
       )}
@@ -898,6 +902,7 @@ export function VehicleRecommendationCard({
   action: string;
   onSelect: () => void;
 }) {
+  const dictionary = useStorefrontDictionary();
   return (
     <article className="detail-recommendation-card">
       <button className="recommendation-photo" onClick={onSelect}>
@@ -914,18 +919,18 @@ export function VehicleRecommendationCard({
       </button>
       <div>
         <p>
-          {car.year} · {localize(car.fuel, lang)}
+          {car.year} · {localize(car.fuel, dictionary.vocabulary)}
         </p>
         <h4>
           {car.make} {car.model}
         </h4>
         <span>
           <MapPin />
-          {carPlace(car, lang)}
+          {carPlace(car, dictionary.vocabulary)}
         </span>
         <strong>
           {mode === 'rent'
-            ? `${money(rentalRate(car), lang, currency, currencyRates)}/${flowCopy[lang].day}`
+            ? `${money(rentalRate(car), lang, currency, currencyRates)}/${dictionary.flowCopy.day}`
             : money(car.price, lang, currency, currencyRates)}
         </strong>
         <button className="recommendation-action" onClick={onSelect}>
@@ -955,10 +960,11 @@ export function ComparePanel({
   currencyRates: CurrencyRates;
   mode: 'buy' | 'rent' | 'parts';
 }) {
+  const dictionary = useStorefrontDictionary();
   useDialog(close);
-  const c = compareCopy[lang];
-  const u = ui[lang];
-  const f = flowCopy[lang];
+  const c = dictionary.compareCopy;
+  const u = dictionary.ui;
+  const f = dictionary.flowCopy;
   return (
     <div
       className="layer compare-layer"
@@ -980,7 +986,7 @@ export function ComparePanel({
             <article key={c.id}>
               <button
                 onClick={() => remove(c.id)}
-                aria-label={`${compareCopy[lang].remove} ${c.make} ${c.model}`}
+                aria-label={`${dictionary.compareCopy.remove} ${c.make} ${c.model}`}
               >
                 <X />
               </button>
@@ -995,7 +1001,7 @@ export function ComparePanel({
                 sizes="(max-width: 760px) 82vw, 32vw"
               />
               <p>
-                {c.year} · {localize(c.fuel, lang)}
+                {c.year} · {localize(c.fuel, dictionary.vocabulary)}
               </p>
               <h3>
                 {c.make} {c.model}
@@ -1007,28 +1013,28 @@ export function ComparePanel({
               </strong>
               <dl>
                 <div>
-                  <dt>{compareCopy[lang].mileage}</dt>
+                  <dt>{dictionary.compareCopy.mileage}</dt>
                   <dd>{numberFor(c.km, lang)} km</dd>
                 </div>
                 <div>
-                  <dt>{compareCopy[lang].body}</dt>
-                  <dd>{localize(c.body, lang)}</dd>
+                  <dt>{dictionary.compareCopy.body}</dt>
+                  <dd>{localize(c.body, dictionary.vocabulary)}</dd>
                 </div>
                 <div>
-                  <dt>{compareCopy[lang].transmission}</dt>
-                  <dd>{localize(c.transmission, lang)}</dd>
+                  <dt>{dictionary.compareCopy.transmission}</dt>
+                  <dd>{localize(c.transmission, dictionary.vocabulary)}</dd>
                 </div>
                 <div>
-                  <dt>{compareCopy[lang].drivetrain}</dt>
+                  <dt>{dictionary.compareCopy.drivetrain}</dt>
                   <dd>{c.drivetrain}</dd>
                 </div>
                 <div>
-                  <dt>{compareCopy[lang].seats}</dt>
+                  <dt>{dictionary.compareCopy.seats}</dt>
                   <dd>{c.seats}</dd>
                 </div>
                 <div>
-                  <dt>{compareCopy[lang].location}</dt>
-                  <dd>{carPlace(c, lang)}</dd>
+                  <dt>{dictionary.compareCopy.location}</dt>
+                  <dd>{carPlace(c, dictionary.vocabulary)}</dd>
                 </div>
               </dl>
               <button
@@ -1036,7 +1042,7 @@ export function ComparePanel({
                 disabled={Boolean(c.listingReservedAt)}
                 onClick={() => add(c.id)}
               >
-                {mode === 'rent' ? u.book : compareCopy[lang].add}{' '}
+                {mode === 'rent' ? u.book : dictionary.compareCopy.add}{' '}
                 <ShoppingCart />
               </button>
             </article>

@@ -1,25 +1,22 @@
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
 import { useState, type Ref } from 'react';
 import { X } from 'lucide-react';
 import {
   type Car,
   type Currency,
   type Lang,
-  accessibilityCopy,
   catalogBrands,
   citiesByCountry,
   compactMoney,
   convertFromXaf,
   convertToXaf,
-  copy,
   countryForCity,
-  flowCopy,
   letters,
   localize,
-  marketCopy,
   money,
 } from '@/components/jfcars/config';
 import type { CurrencyRates } from '@/lib/exchange-rates';
-import { Filter, FilterSection } from '../marketplace-panels';
+import { Filter, FilterSection } from './filter-controls';
 import type { MarketplaceMode } from './header';
 
 type FilterValues = {
@@ -152,6 +149,7 @@ export function StorefrontFilters({
   filters: FilterValues;
   onFilterChange: (changes: Partial<FilterValues>) => void;
 }) {
+  const dictionary = useStorefrontDictionary();
   const {
     origin,
     country,
@@ -171,10 +169,10 @@ export function StorefrontFilters({
     doors,
     seats,
   } = filters;
-  const t = copy[lang],
-    a = accessibilityCopy[lang],
-    f = flowCopy[lang],
-    m = marketCopy[lang];
+  const t = dictionary.copy,
+    a = dictionary.accessibilityCopy,
+    f = dictionary.flowCopy,
+    m = dictionary.marketCopy;
   const priceInputStep =
     currency === 'XAF'
       ? mode === 'rent'
@@ -348,7 +346,7 @@ export function StorefrontFilters({
                 'Cameroon',
                 'Gabon',
                 'DR Congo',
-              ].map((value) => localize(value, lang)),
+              ].map((value) => localize(value, dictionary.vocabulary)),
             ]}
           />
         )}
@@ -369,7 +367,7 @@ export function StorefrontFilters({
             labels={[
               t.any,
               ...['Europe', 'Asia', 'America'].map((value) =>
-                localize(value, lang),
+                localize(value, dictionary.vocabulary),
               ),
             ]}
           />
@@ -481,7 +479,7 @@ export function StorefrontFilters({
             t.any,
             'SUV',
             ...['Sedan', 'Hatchback', 'Wagon', 'Coupe', 'Pickup', 'Van'].map(
-              (value) => localize(value, lang),
+              (value) => localize(value, dictionary.vocabulary),
             ),
           ]}
         />
@@ -494,7 +492,7 @@ export function StorefrontFilters({
           labels={[
             t.any,
             ...['Electric', 'Hybrid', 'Petrol', 'Diesel'].map((value) =>
-              localize(value, lang),
+              localize(value, dictionary.vocabulary),
             ),
           ]}
         />
@@ -517,7 +515,11 @@ export function StorefrontFilters({
           value={sellerType}
           set={(value) => onFilterChange({ sellerType: value })}
           values={['Any', 'Dealer', 'Private']}
-          labels={[t.any, localize('Dealer', lang), localize('Private', lang)]}
+          labels={[
+            t.any,
+            localize('Dealer', dictionary.vocabulary),
+            localize('Private', dictionary.vocabulary),
+          ]}
         />
         <Filter
           key="mileage"
@@ -535,8 +537,8 @@ export function StorefrontFilters({
           values={['Any', 'Automatic', 'Manual']}
           labels={[
             t.any,
-            localize('Automatic', lang),
-            localize('Manual', lang),
+            localize('Automatic', dictionary.vocabulary),
+            localize('Manual', dictionary.vocabulary),
           ]}
         />
         <Filter
@@ -556,7 +558,7 @@ export function StorefrontFilters({
           labels={[
             t.any,
             ...['Black', 'White', 'Silver', 'Blue', 'Yellow', 'Sage'].map(
-              (value) => localize(value, lang),
+              (value) => localize(value, dictionary.vocabulary),
             ),
           ]}
         />

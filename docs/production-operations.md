@@ -3,6 +3,35 @@
 The server checkout is `/opt/abe-management/sites/jfcars`. Use the
 [Nginx setup](nginx.md) for proxy and response headers.
 
+## Retire the legacy JSON tables
+
+First deploy the mirror-free release and let Compose apply migration `0013`.
+It copies the inventory revision to `marketplace_revision`. The two JSON
+tables remain readable for installations that still need the initial backfill.
+
+Verify the new release against a restored copy of the production volume.
+Check inventory, storefront content, account profiles, saved vehicles, carts,
+and staff approval. Take a fresh verified backup before cutting over. Confirm
+that all five markers listed in `ops/drop-legacy-mirrors.sql` exist.
+
+During a maintenance window, stop the web service so no older application
+process can still access the legacy tables. From the server checkout, run
+the retirement script in one Wrangler invocation using the same Compose
+volume that the web service uses.
+
+```bash
+docker compose stop web
+docker compose run --rm -T --no-deps --entrypoint npx web wrangler d1 execute site-creator-d1 \
+  --local --persist-to /app/.wrangler/state --config /app/wrangler.local.jsonc \
+  --file /app/ops/drop-legacy-mirrors.sql
+docker compose start web
+```
+
+Check `/api/health` and the same storefront and account flows again. If a
+rollback requires a build that still writes legacy JSON, restore the
+pre-cutover archive first. A later schema migration can remove the legacy
+declarations after the restored-volume check and production retirement.
+
 ## First-party traffic analytics
 
 Run Umami in a separate Compose project. Its dashboard and PostgreSQL database

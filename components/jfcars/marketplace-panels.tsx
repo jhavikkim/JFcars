@@ -1,39 +1,26 @@
 'use client';
 
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
+
 import Image from 'next/image';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  CircleDot,
-  Cog,
-  X,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, CircleDot, Cog, X } from 'lucide-react';
 import {
   type Lang,
   type Car,
   type PartRequest,
   type UserAccount,
-  copy,
   localize,
   citiesByCountry,
   formValue,
   formImages,
-  ui,
-  flowCopy,
 } from '@/components/jfcars/config';
 import { useDialog } from '@/components/jfcars/useDialog';
 import { sellerListingCopy } from './seller-listing-copy';
 import { uploadMedia } from './admin/upload-media';
-export function InfoPanel({
-  lang,
-  close,
-}: {
-  lang: Lang;
-  close: () => void;
-}) {
-  const f = flowCopy[lang];
+export function InfoPanel({ close }: { close: () => void }) {
+  const dictionary = useStorefrontDictionary();
+  const f = dictionary.flowCopy;
   useDialog(close);
   return (
     <div
@@ -45,7 +32,7 @@ export function InfoPanel({
         <button
           className="drawer-close"
           onClick={close}
-          aria-label={ui[lang].close}
+          aria-label={dictionary.ui.close}
         >
           <X />
         </button>
@@ -53,7 +40,7 @@ export function InfoPanel({
         <h2>{f.helpTitle}</h2>
         <p>{f.helpText}</p>
         <button className="dialog-primary" onClick={close}>
-          {flowCopy[lang].browse}
+          {dictionary.flowCopy.browse}
         </button>
       </dialog>
     </div>
@@ -69,6 +56,7 @@ export function SellCarPanel({
   close: () => void;
   onManage: () => void;
 }) {
+  const dictionary = useStorefrontDictionary();
   const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -77,7 +65,9 @@ export function SellCarPanel({
   useEffect(() => {
     const controller = new AbortController();
     void fetch('/api/listings', { signal: controller.signal })
-      .then((response) => response.ok ? response.json() as Promise<{ dealer: boolean }> : null)
+      .then((response) =>
+        response.ok ? (response.json() as Promise<{ dealer: boolean }>) : null,
+      )
       .then((data) => {
         if (data?.dealer && !controller.signal.aborted) setDealer(true);
       })
@@ -88,7 +78,7 @@ export function SellCarPanel({
     'local',
   );
   const [listingCountry, setListingCountry] = useState('Republic of the Congo');
-  const f = flowCopy[lang];
+  const f = dictionary.flowCopy;
   const s = {
     en: {
       make: 'Make',
@@ -186,7 +176,7 @@ export function SellCarPanel({
         <button
           className="drawer-close"
           onClick={close}
-          aria-label={ui[lang].close}
+          aria-label={dictionary.ui.close}
         >
           <X />
         </button>
@@ -201,13 +191,29 @@ export function SellCarPanel({
             <p className="auth-kicker">{f.sellEyebrow}</p>
             <h2>{f.sellTitle}</h2>
             <p>{f.sellText}</p>
-            <p><strong>{launch.launch}</strong></p>
-            <p>{launch.details} <a href={`/policies/terms?lang=${lang}#seller-listings`} target="_blank" rel="noopener noreferrer">{launch.terms}</a></p>
+            <p>
+              <strong>{launch.launch}</strong>
+            </p>
+            <p>
+              {launch.details}{' '}
+              <a
+                href={`/policies/terms?lang=${lang}#seller-listings`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {launch.terms}
+              </a>
+            </p>
             <form
               onSubmit={async (event) => {
                 event.preventDefault();
                 const data = new FormData(event.currentTarget);
-                const files = data.getAll('photos').filter((entry): entry is File => entry instanceof File && entry.size > 0);
+                const files = data
+                  .getAll('photos')
+                  .filter(
+                    (entry): entry is File =>
+                      entry instanceof File && entry.size > 0,
+                  );
                 const linkedImage = formValue(data, 'image');
                 if ((!files.length && !linkedImage) || files.length > 6) {
                   setSubmitError(launch.photoRequired);
@@ -267,17 +273,28 @@ export function SellCarPanel({
                     uploads.push((await uploadMedia(file, 'seller-photo')).url);
                   }
                   const image = uploads[0] || linkedImage;
-                  const images = [...uploads.slice(1), ...formImages(data, linkedImage)];
+                  const images = [
+                    ...uploads.slice(1),
+                    ...formImages(data, linkedImage),
+                  ];
                   const response = await fetch('/api/marketplace', {
                     method: 'POST',
                     headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({ action: 'sell-request', payload: { ...payload, image, images } }),
+                    body: JSON.stringify({
+                      action: 'sell-request',
+                      payload: { ...payload, image, images },
+                    }),
                   });
                   if (response.ok) setSent(true);
                   else {
-                    const data = await response.json() as { code?: string };
-                    setSubmitError(data.code === 'listing_limit' ? launch.limited :
-                      data.code === 'listing_evidence' ? launch.evidence : launch.error);
+                    const data = (await response.json()) as { code?: string };
+                    setSubmitError(
+                      data.code === 'listing_limit'
+                        ? launch.limited
+                        : data.code === 'listing_evidence'
+                          ? launch.evidence
+                          : launch.error,
+                    );
                   }
                 } catch {
                   setSubmitError(launch.error);
@@ -355,7 +372,7 @@ export function SellCarPanel({
                           'DR Congo',
                         ].map((value) => (
                           <option key={value} value={value}>
-                            {localize(value, lang)}
+                            {localize(value, dictionary.vocabulary)}
                           </option>
                         ))}
                       </select>
@@ -375,7 +392,7 @@ export function SellCarPanel({
                     <select name="importRegion" required>
                       {['Europe', 'Asia', 'America'].map((value) => (
                         <option key={value} value={value}>
-                          {localize(value, lang)}
+                          {localize(value, dictionary.vocabulary)}
                         </option>
                       ))}
                     </select>
@@ -398,7 +415,7 @@ export function SellCarPanel({
                   <select name="fuel">
                     {['Petrol', 'Diesel', 'Hybrid', 'Electric'].map((value) => (
                       <option key={value} value={value}>
-                        {localize(value, lang)}
+                        {localize(value, dictionary.vocabulary)}
                       </option>
                     ))}
                   </select>
@@ -409,7 +426,7 @@ export function SellCarPanel({
                     {['SUV', 'Sedan', 'Hatchback', 'Pickup', 'Van'].map(
                       (value) => (
                         <option key={value} value={value}>
-                          {localize(value, lang)}
+                          {localize(value, dictionary.vocabulary)}
                         </option>
                       ),
                     )}
@@ -421,7 +438,7 @@ export function SellCarPanel({
                     {['Black', 'White', 'Silver', 'Blue', 'Yellow'].map(
                       (value) => (
                         <option key={value} value={value}>
-                          {localize(value, lang)}
+                          {localize(value, dictionary.vocabulary)}
                         </option>
                       ),
                     )}
@@ -429,15 +446,16 @@ export function SellCarPanel({
                 </label>
                 <label className="span-two">
                   {launch.upload}
-                  <input name="photos" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif" />
+                  <input
+                    name="photos"
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                  />
                 </label>
                 <label>
                   {s.photo}
-                  <input
-                    name="image"
-                    type="url"
-                    placeholder="https://…"
-                  />
+                  <input name="image" type="url" placeholder="https://…" />
                 </label>
                 <label className="span-two">
                   {s.photos}
@@ -462,7 +480,7 @@ export function SellCarPanel({
                       : lang === 'pt'
                         ? 'A enviar…'
                         : 'Sending…'
-                  : copy[lang].start}{' '}
+                  : dictionary.copy.start}{' '}
                 <ArrowRight />
               </button>
               {submitError && (
@@ -478,117 +496,6 @@ export function SellCarPanel({
   );
 }
 
-export function FilterSection({
-  title,
-  activeCount,
-  defaultOpen = false,
-  children,
-}: {
-  title: string;
-  activeCount: number;
-  defaultOpen?: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  const contentId = useId();
-  return (
-    <section className={`filter-section${open ? ' open' : ''}`}>
-      <button
-        type="button"
-        className="filter-section-title"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-controls={contentId}
-      >
-        <span>{title}</span>
-        <span>
-          {activeCount > 0 && <b>{activeCount}</b>}
-          <ChevronDown className={open ? 'open' : ''} />
-        </span>
-      </button>
-      <div className="filter-section-content" id={contentId} hidden={!open}>
-        {children}
-      </div>
-    </section>
-  );
-}
-export function Filter({
-  title,
-  value,
-  set,
-  values,
-  labels,
-  defaultOpen = false,
-  active,
-  summary,
-  children,
-}: {
-  title: string;
-  value: string;
-  set: (v: string) => void;
-  values: string[];
-  labels: string[];
-  defaultOpen?: boolean;
-  active?: boolean;
-  summary?: string;
-  children?: ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  const optionsId = useId();
-  const selectedIndex = values.indexOf(value);
-  const selectedLabel = selectedIndex >= 0 ? labels[selectedIndex] : value;
-  const hasActiveValue = active ?? value !== 'Any';
-  return (
-    <div className={`filter-group${hasActiveValue ? ' active' : ''}`}>
-      <button
-        type="button"
-        className="filter-title"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls={optionsId}
-      >
-        <span className="filter-title-copy">
-          <span>{title}</span>
-          {!open && hasActiveValue && <small>{summary || selectedLabel}</small>}
-        </span>
-        <ChevronDown className={open ? 'open' : ''} />
-      </button>
-      <div className="filter-options" id={optionsId} hidden={!open}>
-        <div className="pills">
-          {values.map((v, i) => (
-            <button
-              type="button"
-              key={v}
-              className={value === v ? 'active' : ''}
-              onClick={() => set(v)}
-              aria-pressed={value === v}
-            >
-              {labels[i]}
-            </button>
-          ))}
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-export function BrandLogo({ name, slug }: { name: string; slug: string }) {
-  const [failed, setFailed] = useState(name === 'Mercedes');
-  return failed ? (
-    <span className="brand-fallback" aria-hidden="true">
-      {name === 'Mercedes' ? 'MB' : name.slice(0, 2).toUpperCase()}
-    </span>
-  ) : (
-    <Image
-      src={`https://cdn.simpleicons.org/${slug}/142b3a`}
-      alt=""
-      width={72}
-      height={48}
-      unoptimized
-      onError={() => setFailed(true)}
-    />
-  );
-}
 const partCopy = {
   en: {
     k: 'PARTS ON DEMAND',

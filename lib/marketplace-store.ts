@@ -814,9 +814,6 @@ export async function replaceMarketplace(
   storefront: unknown,
   expectedRevision?: number,
 ) {
-  await db
-    .prepare(`INSERT OR IGNORE INTO marketplace_state (id) VALUES (1)`)
-    .run();
   const vehicles = normalizedVehicleReplacement(inventory);
   const { content, statements: storefrontStatements } = storefrontReplacement(
     db,
@@ -836,31 +833,17 @@ export async function replaceMarketplace(
       // rolls the entire D1 batch back instead of applying a stale snapshot.
       db
         .prepare(
-          `UPDATE marketplace_state
-           SET revision = CASE WHEN revision = ? THEN revision + 1 ELSE NULL END,
-               updated_at = CURRENT_TIMESTAMP
+          `UPDATE marketplace_revision
+           SET revision = CASE WHEN revision = ? THEN revision + 1 ELSE NULL END
            WHERE id = 1`,
         )
         .bind(baseRevision),
       ...vehicleReplacementStatements(db, vehicles),
       ...storefrontStatements,
-      // Transitional mirror keeps one-release rollback compatibility.
-      // Normalized tables are the canonical read source.
-      db
-        .prepare(
-          `INSERT INTO marketplace_state
-       (id, inventory, part_requests, seller_inquiries, storefront_content,
-        revision, updated_at)
-       VALUES (1, ?, '[]', '[]', ?, 1, CURRENT_TIMESTAMP)
-       ON CONFLICT(id) DO UPDATE SET inventory = excluded.inventory,
-       storefront_content = excluded.storefront_content,
-       updated_at = CURRENT_TIMESTAMP`,
-        )
-        .bind(JSON.stringify(vehicles), JSON.stringify(content)),
     ]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (message.includes('marketplace_state.revision')) {
+    if (message.includes('marketplace_revision.revision')) {
       throw new MarketplaceRevisionConflictError(
         await readMarketplaceRevision(db),
       );
@@ -879,7 +862,7 @@ export class MarketplaceRevisionConflictError extends Error {
 
 export async function readMarketplaceRevision(db: D1Database) {
   const row = await db
-    .prepare(`SELECT revision FROM marketplace_state WHERE id = 1`)
+    .prepare(`SELECT revision FROM marketplace_revision WHERE id = 1`)
     .first<{ revision: number }>();
   return Math.max(0, Number(row?.revision || 0));
 }
@@ -1381,22 +1364,6 @@ export async function saveAccountState(
   await db.batch([
     normalizedProfileStatement(db, userId, profile),
     ...normalizedListStatements(db, userId, lists),
-    db
-      .prepare(
-        `INSERT INTO account_state
-       (user_id, profile, cart, rental_cart, saved, updated_at)
-       VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-       ON CONFLICT(user_id) DO UPDATE SET profile = excluded.profile,
-       cart = excluded.cart, rental_cart = excluded.rental_cart,
-       saved = excluded.saved, updated_at = CURRENT_TIMESTAMP`,
-      )
-      .bind(
-        userId,
-        JSON.stringify(profile),
-        JSON.stringify(lists.cart),
-        JSON.stringify(lists.rentalCart),
-        JSON.stringify(lists.saved),
-      ),
   ]);
 }
 
@@ -1697,9 +1664,6 @@ export async function acceptSellRequest(
   id: string,
   detailsChecked = false,
 ) {
-  await db
-    .prepare(`INSERT OR IGNORE INTO marketplace_state (id) VALUES (1)`)
-    .run();
   // Capture the revision before any source reads. The guarded batch below then
   // proves that both the inventory snapshot and Pending request are still
   // current when the accepted vehicle is published.
@@ -1722,23 +1686,18 @@ export async function acceptSellRequest(
     position,
   );
   if (!car) return null;
-  const inventory =
-    existingPosition >= 0
-      ? current.map((item, index) => (index === existingPosition ? car : item))
-      : [...current, car];
   try {
     await db.batch([
       db
         .prepare(
-          `UPDATE marketplace_state
+          `UPDATE marketplace_revision
            SET revision = CASE
                  WHEN revision = ? AND EXISTS (
                    SELECT 1 FROM sell_requests
                    WHERE id = ? AND status = 'Pending'
                  ) THEN revision + 1
                  ELSE NULL
-               END,
-               updated_at = CURRENT_TIMESTAMP
+               END
            WHERE id = 1`,
         )
         .bind(baseRevision, id),
@@ -1751,19 +1710,10 @@ export async function acceptSellRequest(
          WHERE id = ? AND status = 'Pending'`,
         )
         .bind(`+${listingDays} days`, id),
-      db
-        .prepare(
-          `INSERT INTO marketplace_state
-       (id, inventory, part_requests, seller_inquiries, storefront_content)
-       VALUES (1, ?, '[]', '[]', '{}')
-       ON CONFLICT(id) DO UPDATE SET inventory = excluded.inventory,
-       updated_at = CURRENT_TIMESTAMP`,
-        )
-        .bind(JSON.stringify(inventory)),
     ]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (message.includes('marketplace_state.revision'))
+    if (message.includes('marketplace_revision.revision'))
       throw new MarketplaceRevisionConflictError(
         await readMarketplaceRevision(db),
       );

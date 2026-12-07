@@ -6,7 +6,6 @@ import {
   type CurrencyRates,
 } from '@/lib/exchange-rates';
 import { brands, citiesByCountry } from './storefront-data';
-import { vocabulary } from './translations';
 
 export const canonicalBrandName = (make: string) =>
   make.toLowerCase().startsWith('mercedes') ? 'Mercedes' : make;
@@ -113,16 +112,50 @@ export const rentalDaysBetween = (start: string, end: string) => {
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) return 0;
   return Math.ceil((endTime - startTime) / 86_400_000);
 };
-export const localize = (value: string | undefined, lang: Lang) =>
-  value ? vocabulary[lang][value] || value : '—';
+export const localize = (
+  value: string | undefined,
+  words: Record<string, string>,
+) => (value ? words[value] || value : '—');
 export const numberFor = (value: number, lang: Lang) =>
   new Intl.NumberFormat(localeFor(lang)).format(value);
-export const carPlace = (car: Car, lang: Lang) =>
+export const carPlace = (car: Car, words: Record<string, string>) =>
   car.origin === 'abroad'
-    ? localize(car.importRegion || car.location, lang)
-    : [localize(car.country, lang), car.city || car.location]
+    ? localize(car.importRegion || car.location, words)
+    : [localize(car.country, words), car.city || car.location]
         .filter((value) => value && value !== '—')
         .join(' · ');
+
+export function vehicleMatchesQuery(
+  car: Car,
+  query: string,
+  words: Record<string, string>,
+  labels: { abroad: string; local: string },
+) {
+  const term = query.trim().toLowerCase();
+  if (!term) return true;
+  const terms = [
+    car.country,
+    car.importRegion,
+    car.fuel,
+    car.body,
+    car.color,
+    car.transmission,
+    car.sellerType,
+  ];
+  return [
+    car.make,
+    car.model,
+    car.location,
+    car.city,
+    ...terms,
+    ...terms.map((term) => localize(term, words)),
+    car.origin === 'abroad' ? labels.abroad : labels.local,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .includes(term);
+}
 export const profileCompletion = (user: UserAccount | null) => {
   if (!user) return 0;
   const fields = [

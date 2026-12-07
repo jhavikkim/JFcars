@@ -1,3 +1,4 @@
+import { copy, galleryCopy } from '../translations';
 import Image from 'next/image';
 import { defaultGalleryItems, normalizeGallery } from '../gallery-content';
 import { useState } from 'react';
@@ -9,8 +10,6 @@ import {
 import {
   type Lang,
   type StorefrontContent,
-  copy,
-  galleryCopy,
   defaultHeroImage,
   defaultHeroVideo,
 } from '@/components/jfcars/config';

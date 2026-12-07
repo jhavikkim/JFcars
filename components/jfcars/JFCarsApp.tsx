@@ -44,8 +44,6 @@ import {
   type AuthSession,
   type OrderRecord,
   VEHICLE_SELLING_ENABLED,
-  copy,
-  galleryCopy,
   brands,
   catalogBrands,
   money,
@@ -57,12 +55,12 @@ import {
   localize,
   citiesByCountry,
   countryForCity,
-  ui,
-  marketCopy,
-  flowCopy,
 } from '@/components/jfcars/config';
 import { whatsappHref } from '@/lib/contact';
-import { isPageLanguage } from '@/lib/page-language';
+import { isPageLanguage, pageLanguageCookie } from '@/lib/page-language';
+import { loadDictionary, type StorefrontDictionary } from './locales';
+import { StorefrontLocale } from './storefront-locale';
+import { vehicleMatchesQuery } from './storefront-helpers';
 import { isSellerListingVisible } from '@/lib/listing-launch';
 import { sellerListingCopy } from './seller-listing-copy';
 import {
@@ -83,16 +81,27 @@ export default function JFCarsApp({
   initialStorefrontContent = {},
   initialInventory,
   initialLanguage,
+  initialDictionary,
+  initialQuery,
+  initialMode,
+  initialPage,
   showSamples = false,
 }: {
   initialStorefrontContent?: StorefrontContent;
   initialInventory: Car[];
   initialLanguage: Lang;
+  initialDictionary: StorefrontDictionary;
+  initialQuery: string;
+  initialMode: MarketplaceMode;
+  initialPage: StorefrontPage;
   showSamples?: boolean;
 }) {
-  const [lang, setLang] = useState<Lang>(initialLanguage),
+  const [{ lang, dictionary }, setLocale] = useState({
+      lang: initialLanguage,
+      dictionary: initialDictionary,
+    }),
     [currency, setCurrency] = useState<Currency>('XAF'),
-    [query, setQuery] = useState(''),
+    [query, setQuery] = useState(initialQuery),
     [body, setBody] = useState('Any'),
     [fuel, setFuel] = useState('Any'),
     [minPrice, setMinPrice] = useState('Any'),
@@ -123,10 +132,12 @@ export default function JFCarsApp({
     [rentalCart, setRentalCart] = useState<number[]>([]),
     [inventory, setInventory] = useState<Car[]>(initialInventory),
     [mobileFilters, setMobileFilters] = useState(false),
-    [mode, setMode] = useState<MarketplaceMode>('buy'),
-    [heroVisible, setHeroVisible] = useState(true),
+    [mode, setMode] = useState<MarketplaceMode>(initialMode),
+    [heroVisible, setHeroVisible] = useState(
+      !initialQuery && initialMode === 'buy' && initialPage === 'market',
+    ),
     [, setGalleryFocus] = useState(false),
-    [sitePage, setSitePage] = useState<StorefrontPage>('market'),
+    [sitePage, setSitePage] = useState<StorefrontPage>(initialPage),
     [brand, setBrand] = useState('All'),
     [model, setModel] = useState('All'),
     [panel, setPanel] = useState<StorefrontPanel | null>(null),
@@ -195,18 +206,37 @@ export default function JFCarsApp({
     };
   }, []);
   const exchangeRates = exchangeRateSnapshot.rates;
-  const t = copy[lang],
-    u = ui[lang],
-    m = marketCopy[lang],
-    f = flowCopy[lang];
+  const t = dictionary.copy,
+    u = dictionary.ui,
+    m = dictionary.marketCopy,
+    f = dictionary.flowCopy;
   const loadingLabel = {
     en: 'Loading…',
     fr: 'Chargement…',
     es: 'Cargando…',
     pt: 'A carregar…',
   }[lang];
-  const changeLanguage = (next: Lang) => {
-    setLang(next);
+  const pendingLanguage = useRef(initialLanguage);
+  const applyLanguage = useCallback(
+    async (next: Lang) => {
+      pendingLanguage.current = next;
+      try {
+        const nextDictionary =
+          next === initialLanguage
+            ? initialDictionary
+            : await loadDictionary(next);
+        if (next !== pendingLanguage.current) return false;
+        setLocale({ lang: next, dictionary: nextDictionary });
+        document.cookie = `${pageLanguageCookie}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${window.location.protocol === 'https:' ? '; Secure' : ''}`;
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [initialDictionary, initialLanguage],
+  );
+  const changeLanguage = async (next: Lang) => {
+    if (!(await applyLanguage(next))) return;
     setUser((current) =>
       current ? { ...current, preferredLanguage: next } : current,
     );
@@ -313,6 +343,9 @@ export default function JFCarsApp({
   useEffect(() => {
     let active = true;
     const hydrate = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlLang = params.get('lang');
+      const hasUrlLang = isPageLanguage(urlLang);
       try {
         const raw =
           window.localStorage.getItem('jfcars-store-v5') ||
@@ -325,8 +358,13 @@ export default function JFCarsApp({
             rentalCart?: number[];
             saved?: number[];
           };
-          if (data.lang && ['en', 'fr', 'es', 'pt'].includes(data.lang))
-            setLang(data.lang);
+          if (
+            !hasUrlLang &&
+            initialLanguage === 'en' &&
+            isPageLanguage(data.lang) &&
+            data.lang !== initialLanguage
+          )
+            void applyLanguage(data.lang);
           if (isCurrency(data.currency)) setCurrency(data.currency);
           if (Array.isArray(data.cart)) setCart(data.cart);
           if (Array.isArray(data.rentalCart)) setRentalCart(data.rentalCart);
@@ -335,14 +373,11 @@ export default function JFCarsApp({
       } catch {
         window.localStorage.removeItem('jfcars-store-v5');
       }
-      const params = new URLSearchParams(window.location.search);
+      if (!active) return;
       const applyParam = (key: string, setter: (value: string) => void) => {
         const value = params.get(key);
         if (value) setter(value);
       };
-      const urlLang = params.get('lang');
-      const hasUrlLang = isPageLanguage(urlLang);
-      if (hasUrlLang) setLang(urlLang);
       const urlCurrency = params.get('currency');
       const hasUrlCurrency = isCurrency(urlCurrency);
       if (hasUrlCurrency) setCurrency(urlCurrency);
@@ -565,7 +600,11 @@ export default function JFCarsApp({
                     account.user.preferredLanguage,
                   )
                 )
-                  setLang(account.user.preferredLanguage);
+                  if (
+                    pendingLanguage.current === initialLanguage &&
+                    account.user.preferredLanguage !== pendingLanguage.current
+                  )
+                    void applyLanguage(account.user.preferredLanguage);
                 if (
                   !hasUrlCurrency &&
                   isCurrency(account.user.preferredCurrency)
@@ -624,7 +663,7 @@ export default function JFCarsApp({
     return () => {
       active = false;
     };
-  }, [initialInventory]);
+  }, [applyLanguage, initialInventory, initialLanguage]);
   useEffect(() => {
     inventoryRef.current = inventory;
     storefrontContentRef.current = storefrontContent;
@@ -820,7 +859,8 @@ export default function JFCarsApp({
   const filtered = useMemo(() => {
     let r = modeInventory.filter(
       (c) =>
-        !c.hidden && isSellerListingVisible(c) &&
+        !c.hidden &&
+        isSellerListingVisible(c) &&
         (brand === 'All' ||
           c.make.toLowerCase().includes(brand.toLowerCase())) &&
         (model === 'All' || c.model === model) &&
@@ -847,31 +887,7 @@ export default function JFCarsApp({
         (maxKm === 'Any' || c.km <= Number(maxKm)) &&
         (doors === 'Any' || c.doors === Number(doors)) &&
         (seats === 'Any' || c.seats === Number(seats)) &&
-        [
-          c.make,
-          c.model,
-          c.location,
-          c.city,
-          c.country,
-          c.importRegion,
-          c.fuel,
-          c.body,
-          c.color,
-          c.transmission,
-          c.sellerType,
-          localize(c.country, lang),
-          localize(c.importRegion, lang),
-          localize(c.fuel, lang),
-          localize(c.body, lang),
-          localize(c.color, lang),
-          localize(c.transmission, lang),
-          localize(c.sellerType, lang),
-          c.origin === 'abroad' ? m.abroad : m.local,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
+        vehicleMatchesQuery(c, query, dictionary.vocabulary, m),
     );
     const priceForMode = (car: Car) =>
       mode === 'rent' ? rentalRate(car) : car.price;
@@ -890,9 +906,8 @@ export default function JFCarsApp({
   }, [
     modeInventory,
     mode,
-    lang,
-    m.local,
-    m.abroad,
+    m,
+    dictionary.vocabulary,
     brand,
     model,
     body,
@@ -1103,8 +1118,14 @@ export default function JFCarsApp({
     query && [`“${query}”`, () => updateFacet(setQuery, '')],
     brand !== 'All' && [brand, () => chooseBrand('All')],
     model !== 'All' && [model, () => updateFacet(setModel, 'All')],
-    body !== 'Any' && [localize(body, lang), () => updateFacet(setBody, 'Any')],
-    fuel !== 'Any' && [localize(fuel, lang), () => updateFacet(setFuel, 'Any')],
+    body !== 'Any' && [
+      localize(body, dictionary.vocabulary),
+      () => updateFacet(setBody, 'Any'),
+    ],
+    fuel !== 'Any' && [
+      localize(fuel, dictionary.vocabulary),
+      () => updateFacet(setFuel, 'Any'),
+    ],
     minPrice !== 'Any' && [
       `≥ ${money(Number(minPrice), lang, currency, exchangeRates)}${mode === 'rent' ? `/${f.day}` : ''}`,
       () => updateFacet(setMinPrice, 'Any'),
@@ -1121,11 +1142,11 @@ export default function JFCarsApp({
         () => updateFacet(setOrigin, 'Any'),
       ],
     country !== 'Any' && [
-      localize(country, lang),
+      localize(country, dictionary.vocabulary),
       () => updateFacet(setCountry, 'Any'),
     ],
     importRegion !== 'Any' && [
-      localize(importRegion, lang),
+      localize(importRegion, dictionary.vocabulary),
       () => updateFacet(setImportRegion, 'Any'),
     ],
     engineMax !== 'Any' && [
@@ -1133,7 +1154,7 @@ export default function JFCarsApp({
       () => updateFacet(setEngineMax, 'Any'),
     ],
     sellerType !== 'Any' && [
-      localize(sellerType, lang),
+      localize(sellerType, dictionary.vocabulary),
       () => updateFacet(setSellerType, 'Any'),
     ],
     verifiedOnly && [
@@ -1158,11 +1179,11 @@ export default function JFCarsApp({
       },
     ],
     color !== 'Any' && [
-      localize(color, lang),
+      localize(color, dictionary.vocabulary),
       () => updateFacet(setColor, 'Any'),
     ],
     transmission !== 'Any' && [
-      localize(transmission, lang),
+      localize(transmission, dictionary.vocabulary),
       () => updateFacet(setTransmission, 'Any'),
     ],
     drivetrain !== 'Any' && [
@@ -1206,7 +1227,7 @@ export default function JFCarsApp({
     storefrontContent.whatsappNumber || '',
     whatsappMessage,
   );
-  return (
+  const storefront = (
     <main style={storefrontStyle}>
       <StorefrontHeader
         lang={lang}
@@ -1288,33 +1309,37 @@ export default function JFCarsApp({
               </button>
             </div>
             {!heroVisible && mode !== 'parts' && (
-              <div className="catalog-search">
+              <form
+                className="catalog-search"
+                action="/"
+                method="get"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  document
+                    .getElementById('inventory')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                {lang !== 'en' && (
+                  <input type="hidden" name="lang" value={lang} />
+                )}
+                {mode === 'rent' && (
+                  <input type="hidden" name="mode" value={mode} />
+                )}
                 <Search />
                 <input
+                  name="q"
                   value={query}
                   onChange={(event) =>
                     updateFacet(setQuery, event.target.value)
                   }
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter')
-                      document.querySelector('.inventory')?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start',
-                      });
-                  }}
                   placeholder={t.search}
                   aria-label={t.search}
                 />
-                <button
-                  onClick={() =>
-                    document
-                      .querySelector('.inventory')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }
-                >
+                <button>
                   {t.go} <ArrowRight />
                 </button>
-              </div>
+              </form>
             )}
             <div className="brand-strip">
               <button
@@ -1431,30 +1456,34 @@ export default function JFCarsApp({
             )}
           </section>
           {mode === 'parts' ? (
-            <PartsPanel
-              lang={lang}
-              user={user}
-              onRequest={async (request) => {
-                try {
-                  const response = await fetch('/api/marketplace', {
-                    method: 'POST',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({
-                      action: 'part-request',
-                      payload: request,
-                    }),
-                  });
-                  if (!response.ok) return null;
-                  const data = (await response.json()) as { item: PartRequest };
-                  setPartRequests((items) => [data.item, ...items]);
-                  if (authenticated)
-                    setAccountPartRequestCount((count) => count + 1);
-                  return data.item;
-                } catch {
-                  return null;
-                }
-              }}
-            />
+            <Suspense fallback={<LayerLoading label={loadingLabel} />}>
+              <LazyPartsPanel
+                lang={lang}
+                user={user}
+                onRequest={async (request) => {
+                  try {
+                    const response = await fetch('/api/marketplace', {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({
+                        action: 'part-request',
+                        payload: request,
+                      }),
+                    });
+                    if (!response.ok) return null;
+                    const data = (await response.json()) as {
+                      item: PartRequest;
+                    };
+                    setPartRequests((items) => [data.item, ...items]);
+                    if (authenticated)
+                      setAccountPartRequestCount((count) => count + 1);
+                    return data.item;
+                  } catch {
+                    return null;
+                  }
+                }}
+              />
+            </Suspense>
           ) : (
             <section className="market">
               <StorefrontFilters
@@ -1605,11 +1634,12 @@ export default function JFCarsApp({
             lang={lang}
             items={storefrontContent.gallery}
             title={
-              storefrontContent[lang]?.galleryTitle || galleryCopy[lang].title
+              storefrontContent[lang]?.galleryTitle ||
+              dictionary.galleryCopy.title
             }
             description={
               storefrontContent[lang]?.galleryDescription ||
-              galleryCopy[lang].description
+              dictionary.galleryCopy.description
             }
           />
         </Suspense>
@@ -1820,17 +1850,23 @@ export default function JFCarsApp({
         </Suspense>
       )}
       {VEHICLE_SELLING_ENABLED && sellOpen && (
-        <SellCarPanel
-          lang={lang}
-          close={() => setSellOpen(false)}
-          onManage={() => {
-            setSellOpen(false);
-            setOpenSellerListings(true);
-            setPanel('profile');
-          }}
-        />
+        <Suspense fallback={<LayerLoading label={loadingLabel} />}>
+          <LazySellCarPanel
+            lang={lang}
+            close={() => setSellOpen(false)}
+            onManage={() => {
+              setSellOpen(false);
+              setOpenSellerListings(true);
+              setPanel('profile');
+            }}
+          />
+        </Suspense>
       )}
-      {infoTopic && <InfoPanel lang={lang} close={() => setInfoTopic(null)} />}
+      {infoTopic && (
+        <Suspense fallback={<LayerLoading label={loadingLabel} />}>
+          <LazyInfoPanel close={() => setInfoTopic(null)} />
+        </Suspense>
+      )}
       {whatsappLink && (
         <a
           className="whatsapp-float"
@@ -1859,14 +1895,23 @@ export default function JFCarsApp({
       />
     </main>
   );
+  return <StorefrontLocale value={dictionary}>{storefront}</StorefrontLocale>;
 }
 
-import {
-  BrandLogo,
-  InfoPanel,
-  PartsPanel,
-  SellCarPanel,
-} from '@/components/jfcars/marketplace-panels';
+import { BrandLogo } from './storefront/filter-controls';
+
+const loadMarketplacePanels = () => import('./marketplace-panels');
+const LazyPartsPanel = lazy(() =>
+  loadMarketplacePanels().then(({ PartsPanel }) => ({ default: PartsPanel })),
+);
+const LazySellCarPanel = lazy(() =>
+  loadMarketplacePanels().then(({ SellCarPanel }) => ({
+    default: SellCarPanel,
+  })),
+);
+const LazyInfoPanel = lazy(() =>
+  loadMarketplacePanels().then(({ InfoPanel }) => ({ default: InfoPanel })),
+);
 
 const LazyEBuyPanel = lazy(() =>
   import('@/components/jfcars/ebuy/EBuyPanel').then(({ EBuyPanel }) => ({

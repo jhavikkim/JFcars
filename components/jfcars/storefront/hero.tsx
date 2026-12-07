@@ -1,12 +1,9 @@
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
 import { ArrowRight, Check, Search, Sparkles, X } from 'lucide-react';
 import {
   type Lang,
   type Currency,
   type StorefrontContent,
-  copy,
-  accessibilityCopy,
-  flowCopy,
-  marketCopy,
   compactMoney,
   defaultHeroImage,
   defaultHeroVideo,
@@ -34,10 +31,11 @@ export function StorefrontHero({
   onQueryChange: (value: string) => void;
   onQuickFilter: (index: number) => void;
 }) {
-  const t = copy[lang],
-    a = accessibilityCopy[lang],
-    f = flowCopy[lang],
-    m = marketCopy[lang];
+  const dictionary = useStorefrontDictionary();
+  const t = dictionary.copy,
+    a = dictionary.accessibilityCopy,
+    f = dictionary.flowCopy,
+    m = dictionary.marketCopy;
   return (
     <>
       {heroVisible && (
@@ -48,9 +46,23 @@ export function StorefrontHero({
             </p>
             <h1>{storefrontContent[lang]?.headline || t.hero}</h1>
             <p>{storefrontContent[lang]?.description || t.sub}</p>
-            <div className="searchbar">
+            <form
+              className="searchbar"
+              action="/"
+              method="get"
+              onSubmit={(event) => {
+                event.preventDefault();
+                document
+                  .getElementById('inventory')
+                  ?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              {lang !== 'en' && (
+                <input type="hidden" name="lang" value={lang} />
+              )}
               <Search />
               <input
+                name="q"
                 value={query}
                 onChange={(e) => onQueryChange(e.target.value)}
                 placeholder={t.search}
@@ -65,18 +77,11 @@ export function StorefrontHero({
                   <X />
                 </button>
               )}
-              <button
-                className="searchbtn"
-                onClick={() =>
-                  document
-                    .getElementById('inventory')
-                    ?.scrollIntoView({ behavior: 'smooth' })
-                }
-              >
+              <button className="searchbtn">
                 {t.go}
                 <ArrowRight />
               </button>
-            </div>
+            </form>
             <div className="quick">
               <span>{t.quick}:</span>
               {f.quick.map((label, index) => (

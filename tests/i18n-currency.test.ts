@@ -1,31 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { loadDictionary } from '../components/jfcars/locales';
 
 import {
-  accessibilityCopy,
   compactMoney,
   convertFromXaf,
   convertToXaf,
-  copy,
   currencyLabel,
-  footerCopy,
   isCurrency,
   localeFor,
-  marketCopy,
   money,
-  profileCopy,
   supportedCurrencies,
-  ui,
 } from '../components/jfcars/config';
 
-void test('Portuguese for Angola is present across shared storefront copy', () => {
+void test('Portuguese for Angola is present across shared storefront copy', async () => {
+  const { accessibilityCopy, copy, footerCopy, marketCopy, profileCopy, ui } =
+    await loadDictionary('pt');
   assert.equal(localeFor('pt'), 'pt-AO');
-  assert.equal(copy.pt.buy, 'Comprar');
-  assert.ok(ui.pt.partsDemand.length > 0);
-  assert.ok(marketCopy.pt.locationGroup.length > 0);
-  assert.ok(footerCopy.pt.contact.length > 0);
-  assert.ok(profileCopy.pt.settings.length > 0);
-  assert.ok(accessibilityCopy.pt.language.length > 0);
+  assert.equal(copy.buy, 'Comprar');
+  assert.ok(ui.partsDemand.length > 0);
+  assert.ok(marketCopy.locationGroup.length > 0);
+  assert.ok(footerCopy.contact.length > 0);
+  assert.ok(profileCopy.settings.length > 0);
+  assert.ok(accessibilityCopy.language.length > 0);
 });
 
 void test('only the four supported display currencies are accepted', () => {

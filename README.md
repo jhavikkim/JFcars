@@ -208,8 +208,9 @@ eBuy workflow are documented in
   Its inventory and vehicle forms, storefront content and shipment journal,
   requests, and account records live under `components/jfcars/admin/`.
 - `components/jfcars/ebuy/` contains the eBuy request and staff quote views.
-- `components/jfcars/config.ts` re-exports `translations.ts`,
-  `storefront-data.ts`, and `storefront-helpers.ts`. Sample cars live in
+- `components/jfcars/config.ts` re-exports storefront data and helpers. The
+  server supplies one dictionary from `components/jfcars/locales/`, and the
+  storefront imports another language when selected. Sample cars live in
   `lib/sample-cars.ts` and gallery examples in `components/jfcars/gallery-content.ts`.
 - `lib/marketplace/types.ts` is the shared client/server contract.
 
@@ -224,8 +225,10 @@ is removed.
 `lib/marketplace-store.ts` is the canonical repository. On first access after
 deployment, it performs an idempotent, DML-only backfill from the old JSON
 columns and records four markers in `data_migrations`. Reads then come only from
-the normalized tables. Legacy JSON is mirrored for one release so a rollback
-does not lose new admin or account changes.
+the normalized tables. Saves write normalized rows and use
+`marketplace_revision` for concurrent inventory updates. See the
+[legacy table retirement steps](docs/production-operations.md#retire-the-legacy-json-tables)
+before removing the old tables from a running database.
 
 The runtime backfill and bulk admin writes use bounded, set-based D1 queries.
 The test suite replays every migration and exercises backfill idempotency,

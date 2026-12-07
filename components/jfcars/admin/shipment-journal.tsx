@@ -1,3 +1,4 @@
+import { copy, galleryCopy } from '../translations';
 import Image from 'next/image';
 import { defaultGalleryItems } from '../gallery-content';
 import { useState, type Dispatch, type SetStateAction } from 'react';
@@ -13,8 +14,6 @@ import {
   type GallerySection,
   type Lang,
   type StorefrontContent,
-  copy,
-  galleryCopy,
   gallerySections,
 } from '@/components/jfcars/config';
 import {

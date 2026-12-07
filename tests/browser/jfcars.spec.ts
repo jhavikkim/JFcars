@@ -57,6 +57,87 @@ test('browses and filters the inventory', async ({ page }) => {
   ).toHaveCount(0);
 });
 
+test('renders search results and follows listing links with JavaScript disabled', async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    baseURL,
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto('/?lang=fr');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    await expect(
+      page.getByRole('heading', { name: 'Toyota Fixture Hilux' }),
+    ).toBeVisible();
+    await page
+      .getByRole('textbox', { name: 'Marque, modèle ou mot-clé' })
+      .fill('Fixture Hilux');
+    await page.getByRole('button', { name: 'Rechercher', exact: true }).click();
+    await expect(page).toHaveURL(/q=Fixture\+Hilux/);
+    await expect(
+      page.getByRole('heading', { name: 'Volvo Fixture XC40' }),
+    ).toHaveCount(0);
+    await page
+      .getByRole('link', { name: 'Voir les détails: Toyota Fixture Hilux' })
+      .click();
+    await expect(
+      page.getByRole('heading', { name: '2022 Toyota Fixture Hilux' }),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test('advertises only public pages and cars to crawlers', async ({
+  request,
+  baseURL,
+}) => {
+  const robots = await request.get('/robots.txt');
+  expect(robots.ok()).toBeTruthy();
+  expect(await robots.text()).toContain(`Sitemap: ${baseURL}/sitemap.xml`);
+  const sitemap = await request.get('/sitemap.xml');
+  expect(sitemap.ok()).toBeTruthy();
+  const xml = await sitemap.text();
+  expect(xml).toContain(`<loc>${baseURL}/policies/privacy</loc>`);
+  expect(xml).toContain(`<loc>${baseURL}/cars/9001</loc>`);
+  expect(xml).not.toContain('/cars/1</loc>');
+  expect(xml).not.toContain('reset-password');
+});
+
+test('loads a different dictionary when language changes and remembers it on return', async ({
+  page,
+}) => {
+  const scripts: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'script')
+      scripts.push(new URL(request.url()).pathname);
+  });
+  await page.goto('/?lang=es');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  expect(
+    scripts.some((path) =>
+      /\/(en|fr|es|pt|admin|EBuyPanel|vehicle|marketplace-panels)-[^/]+\.js$/.test(
+        path,
+      ),
+    ),
+  ).toBeFalsy();
+  const locale = page.getByRole('button', { name: /Idioma/ });
+  await locale.click();
+  await page.getByRole('button', { name: 'Francés' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expect(
+    page.getByRole('heading', {
+      name: 'Trouvez la voiture qui vous ressemble.',
+    }),
+  ).toBeVisible();
+  expect(scripts.some((path) => /\/fr-[^/]+\.js$/.test(path))).toBeTruthy();
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+});
+
 test('opens a car and hands its shareable link to WhatsApp', async ({
   page,
   context,
@@ -66,7 +147,7 @@ test('opens a car and hands its shareable link to WhatsApp', async ({
   );
   await page.goto('/');
   await page
-    .getByRole('button', { name: 'View details: Toyota Fixture Hilux' })
+    .getByRole('link', { name: 'View details: Toyota Fixture Hilux' })
     .click();
   const details = page.getByRole('dialog');
   await expect(

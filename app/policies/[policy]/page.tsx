@@ -1,21 +1,41 @@
-import { flowCopy } from '@/components/jfcars/config';
+import type { Metadata } from 'next';
+import { loadDictionary } from '@/components/jfcars/locales';
+import { publicSiteUrl } from '@/lib/email';
+import { pageLanguage } from '@/lib/page-language';
 import { JFCARS_EMAILS } from '@/lib/brand';
 import { policyCopy } from '@/lib/policy-copy';
 import { notFound } from 'next/navigation';
 
+type PolicyProps = {
+  params: Promise<{ policy: string }>;
+  searchParams: Promise<{ lang?: string }>;
+};
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: PolicyProps): Promise<Metadata> {
+  const { policy } = await params;
+  if (policy !== 'terms' && policy !== 'privacy') notFound();
+  const language = pageLanguage((await searchParams).lang);
+  const { flowCopy } = await loadDictionary(language);
+  const canonical = new URL(`/policies/${policy}`, publicSiteUrl());
+  if (language !== 'en') canonical.searchParams.set('lang', language);
+  return {
+    title: policy === 'terms' ? flowCopy.termsTitle : flowCopy.privacyTitle,
+    alternates: { canonical },
+  };
+}
+
 export default async function PolicyPage({
   params,
   searchParams,
-}: {
-  params: Promise<{ policy: string }>;
-  searchParams: Promise<{ lang?: string }>;
-}) {
+}: PolicyProps) {
   const { policy } = await params;
   if (policy !== 'terms' && policy !== 'privacy') notFound();
   const { lang } = await searchParams;
-  const language =
-    lang === 'fr' || lang === 'es' || lang === 'pt' ? lang : 'en';
-  const copy = flowCopy[language];
+  const language = pageLanguage(lang);
+  const { flowCopy: copy } = await loadDictionary(language);
   const content = policyCopy[language];
   return (
     <main className="policy-page" lang={language}>

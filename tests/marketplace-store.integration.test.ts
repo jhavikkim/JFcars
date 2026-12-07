@@ -41,6 +41,7 @@ const migrations = [
   '0010_certain_green_goblin.sql',
   '0011_lucky_pete_wisdom.sql',
   '0012_listing_lifecycle_and_unique_views.sql',
+  '0013_marketplace_revision.sql',
 ];
 
 async function applyMigrations(db: D1Database, names: string[]) {
@@ -78,6 +79,75 @@ async function database() {
   }
   return instance;
 }
+
+void test('retires legacy mirrors only after backfill and keeps the inventory revision', async () => {
+  const { db, dispose } = await emptyDatabase();
+  try {
+    await applyMigrations(db, migrations.slice(0, -1));
+    await db
+      .prepare(`INSERT INTO marketplace_state (id, revision) VALUES (1, 27)`)
+      .run();
+    await applyMigrations(db, migrations.slice(-1));
+    const retirement = readFileSync(
+      new URL('../ops/drop-legacy-mirrors.sql', import.meta.url),
+      'utf8',
+    );
+    const retire = () =>
+      db.batch(
+        retirement
+          .split(';')
+          .map((sql) => sql.trim())
+          .filter(Boolean)
+          .map((sql) => db.prepare(sql)),
+      );
+    await assert.rejects(retire(), /CHECK constraint/i);
+    await ensureNormalizedData(db);
+    assert.equal(await readMarketplaceRevision(db), 27);
+    await replaceMarketplace(db, [validCar()], {}, 27);
+    assert.equal(
+      (
+        await db
+          .prepare('SELECT revision FROM marketplace_state WHERE id = 1')
+          .first<{ revision: number }>()
+      )?.revision,
+      27,
+    );
+    await saveAccountState(
+      db,
+      'retirement-test',
+      { name: 'Seller' },
+      { cart: [], rentalCart: [], saved: [901] },
+    );
+    assert.equal(
+      (
+        await db
+          .prepare(
+            "SELECT COUNT(*) AS count FROM account_state WHERE user_id = 'retirement-test'",
+          )
+          .first<{ count: number }>()
+      )?.count,
+      0,
+    );
+    await retire();
+    await ensureNormalizedData(db);
+    assert.equal(await readMarketplaceRevision(db), 28);
+    assert.equal((await readVehicles(db))[0].id, 901);
+    assert.deepEqual(
+      (await readAccountState(db, 'retirement-test')).saved,
+      [901],
+    );
+    await assert.rejects(
+      db.prepare('SELECT * FROM marketplace_state').all(),
+      /no such table/i,
+    );
+    await assert.rejects(
+      db.prepare('SELECT * FROM account_state').all(),
+      /no such table/i,
+    );
+  } finally {
+    await dispose();
+  }
+});
 
 const validCar = (id = 901): Car => ({
   id,
@@ -570,7 +640,10 @@ void test('accepting a seller request advances the marketplace revision', async 
 
 void test('launch listings enforce private reservations and only count visible listing activity', async () => {
   const { db, dispose } = await database();
-  const car = (id: number) => ({ ...validCar(id), sellerType: 'Private' as const });
+  const car = (id: number) => ({
+    ...validCar(id),
+    sellerType: 'Private' as const,
+  });
   try {
     await ensureNormalizedData(db);
     const submissions = await Promise.all([

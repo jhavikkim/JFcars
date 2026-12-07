@@ -39,6 +39,15 @@ export const accountState = sqliteTable('account_state', {
     .default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const marketplaceRevision = sqliteTable(
+  'marketplace_revision',
+  {
+    id: integer('id').primaryKey(),
+    revision: integer('revision').notNull().default(0),
+  },
+  (table) => [check('marketplace_revision_singleton_check', sql`${table.id} = 1`)],
+);
+
 export const authUsers = sqliteTable(
   'auth_users',
   {

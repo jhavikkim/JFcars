@@ -1,5 +1,7 @@
 'use client';
 
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
+
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import {
   productUrl,
@@ -12,7 +14,6 @@ import type { Lang } from '@/lib/marketplace/types';
 import { requestJson } from '../request-json';
 import { EBuyStaffUpdate } from './StaffUpdate';
 import { statusCopy } from '@/lib/ebuy-status-copy';
-import { accessibilityCopy } from '@/components/jfcars/config';
 
 const ebuyCopy = {
   en: [
@@ -154,6 +155,7 @@ export function EBuyPanel({
   signIn?: () => void;
   admin?: boolean;
 }) {
+  const dictionary = useStorefrontDictionary();
   const [
     title,
     login,
@@ -462,7 +464,7 @@ export function EBuyPanel({
                 disabled={page === 1 || busy || loading}
                 onClick={() => changePage(page - 1)}
               >
-                {accessibilityCopy[lang].previousPage}
+                {dictionary.accessibilityCopy.previousPage}
               </button>
               <output>{pageLabel}</output>
               <button
@@ -470,7 +472,7 @@ export function EBuyPanel({
                 disabled={!pageData.hasNextPage || busy || loading}
                 onClick={() => changePage(page + 1)}
               >
-                {accessibilityCopy[lang].nextPage}
+                {dictionary.accessibilityCopy.nextPage}
               </button>
             </nav>
           )}

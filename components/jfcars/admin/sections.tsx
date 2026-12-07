@@ -11,7 +11,7 @@ import {
   carPlace,
   money,
 } from '@/components/jfcars/config';
-import { BrandLogo } from '@/components/jfcars/marketplace-panels';
+import { BrandLogo } from '../storefront/filter-controls';
 import { mailtoHref, telHref } from '@/lib/contact';
 
 export function AdminOverview({
@@ -303,7 +303,7 @@ export function AdminSellerListings({
             />
             <b>
               {request.car.make} {request.car.model} ·{' '}
-              {carPlace(request.car, 'en')} · {money(request.car.price, 'en')}
+              {carPlace(request.car, {})} · {money(request.car.price, 'en')}
             </b>
             <small>
               {request.soldAt

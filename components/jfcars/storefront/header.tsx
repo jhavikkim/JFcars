@@ -1,3 +1,4 @@
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
 import {
   ArrowRight,
   CarFront,
@@ -15,14 +16,7 @@ import {
   type Lang,
   type Currency,
   type UserAccount,
-  copy,
-  ui,
-  accessibilityCopy,
-  galleryCopy,
-  footerCopy,
-  languageLabels,
   profileCompletion,
-  profileCopy,
   currencyLabel,
   supportedCurrencies,
   VEHICLE_SELLING_ENABLED,
@@ -82,12 +76,13 @@ export function StorefrontHeader({
   openSell: () => void;
   resetOrigin: () => void;
 }) {
+  const dictionary = useStorefrontDictionary();
   const [mobileMenu, setMobileMenu] = useState(false);
   const [marketMenuOpen, setMarketMenuOpen] = useState(false);
   const marketSelectorRef = useRef<HTMLDivElement>(null);
-  const u = ui[lang];
-  const t = copy[lang];
-  const a = accessibilityCopy[lang];
+  const u = dictionary.ui;
+  const t = dictionary.copy;
+  const a = dictionary.accessibilityCopy;
   const navigateInfo = (page: 'about' | 'contact' | 'ebuy') => {
     informationNavigate(page);
     setMobileMenu(false);
@@ -189,19 +184,19 @@ export function StorefrontHeader({
             className={sitePage === 'gallery' ? 'active' : ''}
             onClick={galleryNavigate}
           >
-            {galleryCopy[lang].nav}
+            {dictionary.galleryCopy.nav}
           </button>
           <button
             className={sitePage === 'about' ? 'active' : ''}
             onClick={() => navigateInfo('about')}
           >
-            {footerCopy[lang].about}
+            {dictionary.footerCopy.about}
           </button>
           <button
             className={sitePage === 'contact' ? 'active' : ''}
             onClick={() => navigateInfo('contact')}
           >
-            {footerCopy[lang].contact}
+            {dictionary.footerCopy.contact}
           </button>
           {isAdmin && (
             <button
@@ -220,7 +215,7 @@ export function StorefrontHeader({
               type="button"
               aria-expanded={marketMenuOpen}
               aria-controls="market-preferences-menu"
-              aria-label={`${a.language}: ${languageLabels[lang][lang]}. ${currencyLabel(currency)}`}
+              aria-label={`${a.language}: ${dictionary.languageLabels[lang]}. ${currencyLabel(currency)}`}
               onClick={() => setMarketMenuOpen((open) => !open)}
             >
               <span aria-hidden="true">
@@ -262,7 +257,7 @@ export function StorefrontHeader({
                         onClick={() => changeLanguage(code)}
                       >
                         <span aria-hidden="true">{flag}</span>
-                        {languageLabels[lang][code]}
+                        {dictionary.languageLabels[code]}
                       </button>
                     ))}
                   </div>
@@ -319,7 +314,7 @@ export function StorefrontHeader({
             className={`account${user && profileCompletion(user) < 100 ? ' incomplete' : ''}`}
             aria-label={
               user
-                ? `${user.name}${profileCompletion(user) < 100 ? ` · ${profileCopy[lang].completeAction}` : ''}`
+                ? `${user.name}${profileCompletion(user) < 100 ? ` · ${dictionary.profileCopy.completeAction}` : ''}`
                 : u.signIn
             }
             onClick={() => setPanel(user ? 'profile' : 'auth')}
@@ -358,7 +353,7 @@ export function StorefrontHeader({
               setMobileMenu(false);
             }}
           >
-            {user ? footerCopy[lang].account : u.signIn}
+            {user ? dictionary.footerCopy.account : u.signIn}
           </button>
           <button
             onClick={() => {
@@ -385,20 +380,22 @@ export function StorefrontHeader({
             {u.parts}
           </button>
           <button onClick={() => navigateInfo('ebuy')}>eBuy</button>
-          <button onClick={galleryNavigate}>{galleryCopy[lang].nav}</button>
+          <button onClick={galleryNavigate}>
+            {dictionary.galleryCopy.nav}
+          </button>
           <button
             onClick={() => {
               navigateInfo('about');
             }}
           >
-            {footerCopy[lang].about}
+            {dictionary.footerCopy.about}
           </button>
           <button
             onClick={() => {
               navigateInfo('contact');
             }}
           >
-            {footerCopy[lang].contact}
+            {dictionary.footerCopy.contact}
           </button>
           <button
             onClick={() => {
@@ -406,13 +403,19 @@ export function StorefrontHeader({
               setMobileMenu(false);
             }}
           >
-            {footerCopy[lang].help}
+            {dictionary.footerCopy.help}
           </button>
-          <a href={`/policies/privacy?lang=${lang}`} onClick={() => setMobileMenu(false)}>
-            {footerCopy[lang].privacy}
+          <a
+            href={`/policies/privacy?lang=${lang}`}
+            onClick={() => setMobileMenu(false)}
+          >
+            {dictionary.footerCopy.privacy}
           </a>
-          <a href={`/policies/terms?lang=${lang}`} onClick={() => setMobileMenu(false)}>
-            {footerCopy[lang].terms}
+          <a
+            href={`/policies/terms?lang=${lang}`}
+            onClick={() => setMobileMenu(false)}
+          >
+            {dictionary.footerCopy.terms}
           </a>
           {isAdmin && (
             <button
@@ -469,7 +472,7 @@ export function StorefrontHeader({
           onClick={galleryNavigate}
         >
           <Images />
-          <span>{galleryCopy[lang].nav}</span>
+          <span>{dictionary.galleryCopy.nav}</span>
         </button>
         <button
           className={sitePage === 'ebuy' ? 'active' : ''}

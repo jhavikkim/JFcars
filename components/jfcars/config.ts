@@ -16,4 +16,3 @@ export type {
 } from '@/lib/marketplace/types';
 export * from './storefront-data';
 export * from './storefront-helpers';
-export * from './translations';

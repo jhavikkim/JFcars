@@ -1,5 +1,7 @@
 'use client';
 
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
+
 import Image from 'next/image';
 import {
   useCallback,
@@ -31,7 +33,6 @@ import {
 import {
   type Lang,
   type GalleryItem,
-  galleryCopy,
   type GallerySection,
   gallerySections,
   formValue,
@@ -517,7 +518,8 @@ export function MainGallery({
   title: string;
   description: string;
 }) {
-  const labels = galleryCopy[lang];
+  const dictionary = useStorefrontDictionary();
+  const labels = dictionary.galleryCopy;
   const items = useMemo(() => normalizeGallery(gallery), [gallery]);
   const [activeSection, setActiveSection] = useState<GallerySection>('all');
   const [active, setActive] = useState(0);
@@ -779,7 +781,8 @@ export function GalleryViewer({
   setActive: (index: number) => void;
   close: () => void;
 }) {
-  const labels = galleryCopy[lang];
+  const dictionary = useStorefrontDictionary();
+  const labels = dictionary.galleryCopy;
   const viewLabels = galleryViewCopy[lang];
   const [showOptions, setShowOptions] = useState(false);
   const [fullView, setFullView] = useState(false);

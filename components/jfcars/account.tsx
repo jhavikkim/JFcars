@@ -1,5 +1,8 @@
 'use client';
 
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
+import { loadDictionary } from '@/components/jfcars/locales';
+
 import Image from 'next/image';
 import { SellerListingsPanel } from './seller-listings';
 import { sellerListingCopy } from './seller-listing-copy';
@@ -40,17 +43,8 @@ import {
   carPlace,
   citiesByCountry,
   accountMarkets,
-  contactPreferenceLabels,
-  languageLabels,
   profileCompletion,
-  orderStatus,
-  accessibilityCopy,
   formValue,
-  ui,
-  marketCopy,
-  flowCopy,
-  footerCopy,
-  profileCopy,
 } from '@/components/jfcars/config';
 import { JFCARS_EMAILS } from '@/lib/brand';
 import { useDialog } from '@/components/jfcars/useDialog';
@@ -106,7 +100,10 @@ export function AccountLayer({
   customerListings?: boolean;
   onListingChange: () => void;
 }) {
-  const [profileTab, setProfileTab] = useState(customerListings ? 'listings' : 'overview');
+  const dictionary = useStorefrontDictionary();
+  const [profileTab, setProfileTab] = useState(
+    customerListings ? 'listings' : 'overview',
+  );
   const [notice, setNotice] = useState('');
   const [checkoutDone, setCheckoutDone] = useState(false);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -125,11 +122,11 @@ export function AccountLayer({
   const checkoutAttempt = useRef<{ fingerprint: string; key: string } | null>(
     null,
   );
-  const f = flowCopy[lang];
-  const u = ui[lang];
-  const p = profileCopy[lang];
-  const a = accessibilityCopy[lang];
-  const m = marketCopy[lang];
+  const f = dictionary.flowCopy;
+  const u = dictionary.ui;
+  const p = dictionary.profileCopy;
+  const a = dictionary.accessibilityCopy;
+  const m = dictionary.marketCopy;
   const signupPhone = {
     en: ['Phone or WhatsApp (optional)', 'Enter a valid phone number.'],
     fr: [
@@ -178,7 +175,8 @@ export function AccountLayer({
       verifyFirst: 'Vérifiez votre adresse e-mail avant de vous connecter.',
       resend: 'Renvoyer l’e-mail de vérification',
       resent: 'Un nouvel e-mail de vérification a été envoyé.',
-      verified: 'Votre e-mail est vérifié. Vous pouvez maintenant vous connecter.',
+      verified:
+        'Votre e-mail est vérifié. Vous pouvez maintenant vous connecter.',
       invalidLink:
         'Ce lien est invalide ou expiré. Connectez-vous pour en demander un autre.',
     },
@@ -259,15 +257,21 @@ export function AccountLayer({
         const response = await fetch('/api/auth', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action: 'request-password-reset', email: data.get('authEmail'), language: lang }),
+          body: JSON.stringify({
+            action: 'request-password-reset',
+            email: data.get('authEmail'),
+            language: lang,
+          }),
         });
         if (!response.ok) throw new Error('Recovery request failed');
-        setAuthNotice({
-          en: 'If this address belongs to a verified account, check its inbox for a reset link.',
-          fr: 'Si cette adresse correspond à un compte vérifié, consultez votre boîte mail.',
-          es: 'Si esta dirección pertenece a una cuenta verificada, revisa tu bandeja de entrada.',
-          pt: 'Se este endereço pertencer a uma conta verificada, consulte a sua caixa de entrada.',
-        }[lang]);
+        setAuthNotice(
+          {
+            en: 'If this address belongs to a verified account, check its inbox for a reset link.',
+            fr: 'Si cette adresse correspond à un compte vérifié, consultez votre boîte mail.',
+            es: 'Si esta dirección pertenece a una cuenta verificada, revisa tu bandeja de entrada.',
+            pt: 'Se este endereço pertencer a uma conta verificada, consulte a sua caixa de entrada.',
+          }[lang],
+        );
       } catch {
         setAuthError(authText.genericError);
       } finally {
@@ -427,7 +431,13 @@ export function AccountLayer({
         onLanguageChange(savedUser.preferredLanguage);
       if (savedUser.preferredCurrency)
         onCurrencyChange(savedUser.preferredCurrency);
-      setNotice(flowCopy[savedUser.preferredLanguage || lang].profileSaved);
+      const noticeCopy =
+        savedUser.preferredLanguage && savedUser.preferredLanguage !== lang
+          ? await loadDictionary(savedUser.preferredLanguage).catch(
+              () => dictionary,
+            )
+          : dictionary;
+      setNotice(noticeCopy.flowCopy.profileSaved);
     } catch {
       setProfileSaveFailed(true);
       setNotice(p.saveError);
@@ -449,7 +459,11 @@ export function AccountLayer({
     const requestData = {
       items: picked.map(({ car, kind }) => ({ carId: car.id, kind })),
       rentalDetails: hasRentals
-        ? { startDate: rentalStart, endDate: rentalEnd, termsAccepted: rentalConsent }
+        ? {
+            startDate: rentalStart,
+            endDate: rentalEnd,
+            termsAccepted: rentalConsent,
+          }
         : undefined,
     };
     const fingerprint = JSON.stringify(requestData);
@@ -486,7 +500,9 @@ export function AccountLayer({
           return car ? [`${car.make} ${car.model}`] : [];
         });
         if (unavailable?.length) {
-          setNotice(`${{ en: 'Remove unavailable listings and try again', fr: 'Retirez les annonces indisponibles et réessayez', es: 'Quita los anuncios no disponibles e inténtalo de nuevo', pt: 'Retire os anúncios indisponíveis e tente novamente' }[lang]}. ${unavailable.join(', ')}`);
+          setNotice(
+            `${{ en: 'Remove unavailable listings and try again', fr: 'Retirez les annonces indisponibles et réessayez', es: 'Quita los anuncios no disponibles e inténtalo de nuevo', pt: 'Retire os anúncios indisponíveis e tente novamente' }[lang]}. ${unavailable.join(', ')}`,
+          );
           return;
         }
         throw new Error('Order request failed');
@@ -690,9 +706,7 @@ export function AccountLayer({
                 </p>
               )}
               {authNotice && (
-                <output className="auth-success">
-                  {authNotice}
-                </output>
+                <output className="auth-success">{authNotice}</output>
               )}
               {verificationPending && (
                 <button
@@ -708,10 +722,15 @@ export function AccountLayer({
                 {authBusy
                   ? authText.busy
                   : recovery
-                    ? { en: 'Send reset link', fr: 'Envoyer le lien', es: 'Enviar enlace', pt: 'Enviar ligação' }[lang]
+                    ? {
+                        en: 'Send reset link',
+                        fr: 'Envoyer le lien',
+                        es: 'Enviar enlace',
+                        pt: 'Enviar ligação',
+                      }[lang]
                     : authMode === 'signin'
-                    ? f.signIn
-                    : f.create}
+                      ? f.signIn
+                      : f.create}
                 {!authBusy && <ArrowRight />}
               </button>
             </form>
@@ -721,9 +740,21 @@ export function AccountLayer({
             </p>
             <small>
               {f.continue}{' '}
-              <a href={`/policies/terms?lang=${lang}`} target="_blank" rel="noopener noreferrer">{footerCopy[lang].terms}</a>
+              <a
+                href={`/policies/terms?lang=${lang}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {dictionary.footerCopy.terms}
+              </a>
               {' · '}
-              <a href={`/policies/privacy?lang=${lang}`} target="_blank" rel="noopener noreferrer">{footerCopy[lang].privacy}</a>
+              <a
+                href={`/policies/privacy?lang=${lang}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {dictionary.footerCopy.privacy}
+              </a>
             </small>
           </div>
         )}
@@ -760,7 +791,7 @@ export function AccountLayer({
                         </span>
                         <small className="cart-kind">
                           {kind === 'rent'
-                            ? `${f.rental} · ${f.pickupAt}: ${carPlace(c, lang)}`
+                            ? `${f.rental} · ${f.pickupAt}: ${carPlace(c, dictionary.vocabulary)}`
                             : f.purchase}
                         </small>
                         <strong>
@@ -903,7 +934,10 @@ export function AccountLayer({
                   {(user.city || user.country) && (
                     <span>
                       <MapPin />
-                      {[user.city, localize(user.country, lang)]
+                      {[
+                        user.city,
+                        localize(user.country, dictionary.vocabulary),
+                      ]
                         .filter((value) => value && value !== '—')
                         .join(' · ')}
                     </span>
@@ -994,7 +1028,10 @@ export function AccountLayer({
                       </span>
                       <b>
                         {user.city || user.country
-                          ? [user.city, localize(user.country, lang)]
+                          ? [
+                              user.city,
+                              localize(user.country, dictionary.vocabulary),
+                            ]
                               .filter((value) => value && value !== '—')
                               .join(' · ')
                           : p.notProvided}
@@ -1004,7 +1041,9 @@ export function AccountLayer({
                       <span>{p.preferredContact}</span>
                       <b>
                         {user.preferredContact
-                          ? contactPreferenceLabels[lang][user.preferredContact]
+                          ? dictionary.contactPreferenceLabels[
+                              user.preferredContact
+                            ]
                           : p.notProvided}
                       </b>
                     </div>
@@ -1012,7 +1051,7 @@ export function AccountLayer({
                       <span>{p.preferredLanguage}</span>
                       <b>
                         {user.preferredLanguage
-                          ? languageLabels[lang][user.preferredLanguage]
+                          ? dictionary.languageLabels[user.preferredLanguage]
                           : p.notProvided}
                       </b>
                     </div>
@@ -1112,8 +1151,8 @@ export function AccountLayer({
                         {accountMarkets.map((market) => (
                           <option value={market} key={market}>
                             {market === 'Angola'
-                              ? `${localize(market, lang)} — Cabinda`
-                              : localize(market, lang)}
+                              ? `${localize(market, dictionary.vocabulary)} — Cabinda`
+                              : localize(market, dictionary.vocabulary)}
                           </option>
                         ))}
                       </select>
@@ -1149,7 +1188,7 @@ export function AccountLayer({
                           ['WhatsApp', 'Phone', 'Email'] as ContactPreference[]
                         ).map((contact) => (
                           <option key={contact} value={contact}>
-                            {contactPreferenceLabels[lang][contact]}
+                            {dictionary.contactPreferenceLabels[contact]}
                           </option>
                         ))}
                       </select>
@@ -1164,7 +1203,7 @@ export function AccountLayer({
                         {(['en', 'fr', 'es', 'pt'] as Lang[]).map(
                           (language) => (
                             <option key={language} value={language}>
-                              {languageLabels[lang][language]}
+                              {dictionary.languageLabels[language]}
                             </option>
                           ),
                         )}
@@ -1248,6 +1287,7 @@ export function ProfileOrders({
   currency: Currency;
   currencyRates: CurrencyRates;
 }) {
+  const dictionary = useStorefrontDictionary();
   if (!orders.length)
     return <ProfileEmpty icon={Package} title={emptyTitle} text={emptyText} />;
   return (
@@ -1265,14 +1305,16 @@ export function ProfileOrders({
                   .filter((item) => item.rentalStart)
                   .map(
                     (item) =>
-                      `${item.rentalStart} → ${item.rentalEnd} · ${flowCopy[lang].pickupAt}: ${item.pickup}`,
+                      `${item.rentalStart} → ${item.rentalEnd} · ${dictionary.flowCopy.pickupAt}: ${item.pickup}`,
                   )
                   .join(' | ')}
               </span>
             )}
           </div>
           <strong>{money(order.total, lang, currency, currencyRates)}</strong>
-          <small>{orderStatus(order.status, lang)}</small>
+          <small>
+            {dictionary.orderStatuses[order.status] || order.status}
+          </small>
         </article>
       ))}
     </div>

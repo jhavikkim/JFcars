@@ -1,3 +1,4 @@
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
 import {
   ArrowRight,
   CarFront,
@@ -16,11 +17,6 @@ import {
   type Car,
   type Lang,
   type Currency,
-  copy,
-  ui,
-  marketCopy,
-  flowCopy,
-  accessibilityCopy,
   carPlace,
   localize,
   numberFor,
@@ -31,6 +27,7 @@ import Image from 'next/image';
 import type { Ref } from 'react';
 import type { CurrencyRates } from '@/lib/exchange-rates';
 import { cardPhotoUrl } from '@/lib/card-photo';
+import { carPagePath } from '@/lib/car-links';
 import { listingStatusCopy } from '../seller-listing-copy';
 import type { MarketplaceMode } from './header';
 
@@ -95,11 +92,12 @@ export function StorefrontResults({
   onAddToCart: (id: number) => void;
   reset: () => void;
 }) {
-  const t = copy[lang],
-    u = ui[lang],
-    m = marketCopy[lang],
-    f = flowCopy[lang],
-    a = accessibilityCopy[lang];
+  const dictionary = useStorefrontDictionary();
+  const t = dictionary.copy,
+    u = dictionary.ui,
+    m = dictionary.marketCopy,
+    f = dictionary.flowCopy,
+    a = dictionary.accessibilityCopy;
   const pageSize = 6;
   const lifecycle = listingStatusCopy[lang];
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -108,6 +106,15 @@ export function StorefrontResults({
     (currentPage - 1) * pageSize,
     currentPage * pageSize,
   );
+  const openListing = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    car: Car,
+  ) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    openVehicle(car);
+  };
   return (
     <div className="inventory">
       <div className="inventory-head">
@@ -193,17 +200,18 @@ export function StorefrontResults({
                   decoding="async"
                   sizes="(max-width: 700px) 50vw, (max-width: 1100px) 42vw, 30vw"
                 />
-                <button
+                <a
                   className="details-hitbox"
                   aria-label={`${u.details}: ${car.make} ${car.model}`}
-                  onClick={() => openVehicle(car)}
+                  href={carPagePath(car.id, lang)}
+                  onClick={(event) => openListing(event, car)}
                 />
                 <span className="badge">
                   {car.listingReservedAt
                     ? lifecycle.reserved
                     : mode === 'rent'
                       ? m.rentalTerms
-                      : localize(car.badge, lang)}
+                      : localize(car.badge, dictionary.vocabulary)}
                 </span>
                 {car.sample && (
                   <span className="sample-badge">
@@ -238,7 +246,7 @@ export function StorefrontResults({
                 <div className="car-title">
                   <div>
                     <p>
-                      {car.year} · {localize(car.fuel, lang)} ·{' '}
+                      {car.year} · {localize(car.fuel, dictionary.vocabulary)} ·{' '}
                       {car.origin === 'abroad' ? m.abroad : m.local}
                     </p>
                     <h3>
@@ -253,9 +261,9 @@ export function StorefrontResults({
                 </div>
                 <div className="meta">
                   <span>{numberFor(car.km, lang)} km</span>
-                  <span>{localize(car.body, lang)}</span>
+                  <span>{localize(car.body, dictionary.vocabulary)}</span>
                   <span>
-                    <MapPin /> {carPlace(car, lang)}
+                    <MapPin /> {carPlace(car, dictionary.vocabulary)}
                   </span>
                   <span>
                     {Number(car.listedDaysAgo || 0) === 0
@@ -279,7 +287,7 @@ export function StorefrontResults({
                       {lifecycle.verified}
                     </strong>
                   ) : (
-                    localize(car.sellerType, lang)
+                    localize(car.sellerType, dictionary.vocabulary)
                   )}
                   <span>
                     {mode === 'rent'
@@ -290,7 +298,7 @@ export function StorefrontResults({
                             : car.origin === 'abroad'
                               ? m.abroadAvailability
                               : m.localAvailability
-                        } · ${localize(car.transmission, lang)} · ${car.drivetrain}`}
+                        } · ${localize(car.transmission, dictionary.vocabulary)} · ${car.drivetrain}`}
                   </span>
                 </div>
                 {car.origin === 'abroad' && (
@@ -323,12 +331,13 @@ export function StorefrontResults({
                     <ShoppingCart />
                   </button>
                 </div>
-                <button
+                <a
                   className="card-details"
-                  onClick={() => openVehicle(car)}
+                  href={carPagePath(car.id, lang)}
+                  onClick={(event) => openListing(event, car)}
                 >
                   {f.viewDetails} <ArrowRight />
-                </button>
+                </a>
               </div>
             </article>
           ))}

@@ -51,6 +51,7 @@ RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/drizzle ./drizzle
 COPY --from=build /app/scripts ./scripts
+COPY --from=build /app/ops/drop-legacy-mirrors.sql ./ops/drop-legacy-mirrors.sql
 COPY --from=build /app/wrangler.local.jsonc ./wrangler.local.jsonc
 
 EXPOSE 3000

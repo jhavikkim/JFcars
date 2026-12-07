@@ -1,5 +1,6 @@
+import { useStorefrontDictionary } from '@/components/jfcars/storefront-locale';
 import { MapPin } from 'lucide-react';
-import { type Lang, footerCopy } from '@/components/jfcars/config';
+import type { Lang } from '@/lib/marketplace/types';
 import { JFCARS_EMAILS } from '@/lib/brand';
 import { mailtoHref } from '@/lib/contact';
 import type { MarketplaceMode, StorefrontPanel } from './header';
@@ -23,6 +24,7 @@ export function StorefrontFooter({
   setPanel: (panel: StorefrontPanel) => void;
   setInfoTopic: (topic: 'help') => void;
 }) {
+  const dictionary = useStorefrontDictionary();
   return (
     <footer className="site-footer">
       <div className="footer-main">
@@ -30,65 +32,69 @@ export function StorefrontFooter({
           <button className="logo" onClick={onTop} aria-label="JFcars">
             <span>JF</span>cars<i>.</i>
           </button>
-          <span className="footer-parent">{footerCopy[lang].parentBrand}</span>
-          <p>{footerCopy[lang].summary}</p>
+          <span className="footer-parent">
+            {dictionary.footerCopy.parentBrand}
+          </span>
+          <p>{dictionary.footerCopy.summary}</p>
           <a
             className="footer-email"
             href={mailtoHref(JFCARS_EMAILS.primary)}
-            aria-label={`${footerCopy[lang].email}: ${JFCARS_EMAILS.primary}`}
+            aria-label={`${dictionary.footerCopy.email}: ${JFCARS_EMAILS.primary}`}
           >
             {JFCARS_EMAILS.primary}
           </a>
           <div className="footer-markets">
             <MapPin />
-            <span>{footerCopy[lang].markets}</span>
+            <span>{dictionary.footerCopy.markets}</span>
           </div>
         </section>
-        <nav aria-label={footerCopy[lang].explore}>
-          <h2>{footerCopy[lang].explore}</h2>
+        <nav aria-label={dictionary.footerCopy.explore}>
+          <h2>{dictionary.footerCopy.explore}</h2>
           <button onClick={() => headerNavigate('buy')}>
-            {footerCopy[lang].buy}
+            {dictionary.footerCopy.buy}
           </button>
           <button onClick={() => headerNavigate('rent')}>
-            {footerCopy[lang].rent}
+            {dictionary.footerCopy.rent}
           </button>
           <button onClick={() => headerNavigate('parts')}>
-            {footerCopy[lang].parts}
+            {dictionary.footerCopy.parts}
           </button>
           <button onClick={() => informationNavigate('ebuy')}>eBuy</button>
-          <button onClick={galleryNavigate}>{footerCopy[lang].gallery}</button>
+          <button onClick={galleryNavigate}>
+            {dictionary.footerCopy.gallery}
+          </button>
           <button onClick={() => informationNavigate('about')}>
-            {footerCopy[lang].about}
+            {dictionary.footerCopy.about}
           </button>
           <button onClick={() => informationNavigate('contact')}>
-            {footerCopy[lang].contact}
+            {dictionary.footerCopy.contact}
           </button>
         </nav>
-        <nav aria-label={footerCopy[lang].accountHelp}>
-          <h2>{footerCopy[lang].accountHelp}</h2>
+        <nav aria-label={dictionary.footerCopy.accountHelp}>
+          <h2>{dictionary.footerCopy.accountHelp}</h2>
           <button onClick={() => setPanel(signedIn ? 'profile' : 'auth')}>
-            {footerCopy[lang].account}
+            {dictionary.footerCopy.account}
           </button>
           <button onClick={() => setPanel('cart')}>
-            {footerCopy[lang].cartRequests}
+            {dictionary.footerCopy.cartRequests}
           </button>
           <button onClick={() => setInfoTopic('help')}>
-            {footerCopy[lang].help}
+            {dictionary.footerCopy.help}
           </button>
         </nav>
-        <nav aria-label={footerCopy[lang].legal}>
-          <h2>{footerCopy[lang].legal}</h2>
+        <nav aria-label={dictionary.footerCopy.legal}>
+          <h2>{dictionary.footerCopy.legal}</h2>
           <a href={`/policies/privacy?lang=${lang}`}>
-            {footerCopy[lang].privacy}
+            {dictionary.footerCopy.privacy}
           </a>
           <a href={`/policies/terms?lang=${lang}`}>
-            {footerCopy[lang].terms}
+            {dictionary.footerCopy.terms}
           </a>
         </nav>
       </div>
       <div className="footer-bottom">
         <div>
-          <p>{footerCopy[lang].notice}</p>
+          <p>{dictionary.footerCopy.notice}</p>
           <p className="map-attribution">
             Central Africa map:{' '}
             <a
@@ -108,7 +114,7 @@ export function StorefrontFooter({
             </a>
           </p>
         </div>
-        <span>© 2026 JFcars. {footerCopy[lang].copyright}</span>
+        <span>© 2026 JFcars. {dictionary.footerCopy.copyright}</span>
       </div>
     </footer>
   );

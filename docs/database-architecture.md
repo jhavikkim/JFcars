@@ -224,8 +224,8 @@ and is visible to authorized administrators. See the
 | `request_limits`    | Persistent abuse/rate-limit counters.                       |
 | `listing_view_receipts` | Daily deduplication digests. Older receipts are pruned while aggregate totals are kept. |
 | `data_migrations`   | Idempotent legacy-backfill markers.                         |
-| `marketplace_state` | Temporary legacy JSON mirror and marketplace revision lock. |
-| `account_state`     | Temporary legacy JSON mirror for account lists and profile. |
+| `marketplace_revision` | Singleton revision used to reject stale inventory updates. |
+| `marketplace_state`, `account_state` | Legacy backfill sources. Current saves only write normalized tables. |
 
 The normalized tables are authoritative. Legacy JSON tables remain only for
 transition and rollback compatibility and should not receive new features.
