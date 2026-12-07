@@ -156,7 +156,8 @@ eBuy workflow are documented in
 
 - `app/page.tsx` is the route-level entry point.
 - `components/jfcars/JFCarsApp.tsx` owns cross-feature state, URL state, and
-  remote hydration.
+  remote hydration. `components/jfcars/storefront/` contains navigation,
+  the hero, inventory filters and results, and the footer.
 - `components/jfcars/media.tsx` contains the hero, information pages, and
   shipping gallery.
 - `components/jfcars/marketplace-panels.tsx` contains filters, brand UI, parts,
@@ -165,7 +166,10 @@ eBuy workflow are documented in
   profile experiences.
 - `components/jfcars/vehicle.tsx` contains vehicle details, recommendations,
   and comparison.
-- `components/jfcars/admin.tsx` contains the authenticated admin workspace.
+- `components/jfcars/admin.tsx` coordinates the authenticated admin workspace.
+  Its inventory and vehicle forms, storefront content and shipment journal,
+  requests, and account records live under `components/jfcars/admin/`.
+- `components/jfcars/ebuy/` contains the eBuy request and staff quote views.
 - `components/jfcars/config.ts` contains seed content, translations, and pure
   display helpers.
 - `lib/marketplace/types.ts` is the shared client/server contract.

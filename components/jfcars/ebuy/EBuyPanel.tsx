@@ -2,15 +2,16 @@
 
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import {
-  adminTransitions,
   productUrl,
   sourceCurrencies,
   sourceMarkets,
   urgencies,
   type EBuyRequest,
-  type EBuyStatus,
 } from '@/lib/ebuy';
 import type { Lang } from '@/lib/marketplace/types';
+import { requestJson } from '../request-json';
+import { EBuyStaffUpdate } from './StaffUpdate';
+import { statusCopy } from './status-copy';
 
 const ebuyCopy = {
   en: [
@@ -95,33 +96,6 @@ const ebuyCopy = {
   ],
 };
 
-const statusCopy: Record<EBuyStatus, Record<Lang, string>> = {
-  submitted: { en: 'Submitted', fr: 'Reçue', es: 'Recibida', pt: 'Recebido' },
-  unavailable: {
-    en: 'Product unavailable',
-    fr: 'Produit indisponible',
-    es: 'Producto no disponible',
-    pt: 'Produto indisponível',
-  },
-  quoted: {
-    en: 'Quote available',
-    fr: 'Devis disponible',
-    es: 'Presupuesto disponible',
-    pt: 'Orçamento disponível',
-  },
-  approved: { en: 'Approved', fr: 'Acceptée', es: 'Aprobada', pt: 'Aprovado' },
-  declined: { en: 'Declined', fr: 'Refusée', es: 'Rechazada', pt: 'Recusado' },
-  purchased: { en: 'Purchased', fr: 'Achetée', es: 'Comprada', pt: 'Comprado' },
-  shipped: { en: 'Shipped', fr: 'Expédiée', es: 'Enviada', pt: 'Expedido' },
-  delivered: { en: 'Delivered', fr: 'Livrée', es: 'Entregada', pt: 'Entregue' },
-  cancelled: {
-    en: 'Cancelled',
-    fr: 'Annulée',
-    es: 'Cancelada',
-    pt: 'Cancelado',
-  },
-};
-
 const quoteCopy = {
   en: [
     'JFcars checks availability and the current price within 24 hours. Your quote covers the goods and shipping to your destination.',
@@ -168,31 +142,6 @@ const urgencyCopy = {
   pt: ['Flexível', 'Em breve', 'Urgente'],
 };
 
-async function api<T>(
-  url: string,
-  body?: object,
-  signal?: AbortSignal,
-): Promise<T> {
-  const response = await fetch(
-    url,
-    body
-      ? {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-          signal,
-        }
-      : { cache: 'no-store', signal },
-  );
-  if (!response.ok) {
-    const data = (await response.json().catch(() => null)) as {
-      error?: string;
-    } | null;
-    throw new Error(data?.error || 'Request failed');
-  }
-  return response.json() as Promise<T>;
-}
-
 export function EBuyPanel({
   lang,
   signedIn,
@@ -234,7 +183,11 @@ export function EBuyPanel({
   useEffect(() => {
     if (!signedIn) return;
     const controller = new AbortController();
-    void api<{ requests: EBuyRequest[] }>(url, undefined, controller.signal)
+    void requestJson<{ requests: EBuyRequest[] }>(
+      url,
+      undefined,
+      controller.signal,
+    )
       .then((data) => setRequests(data.requests))
       .catch(() => {
         if (!controller.signal.aborted) setError(failure);
@@ -249,9 +202,11 @@ export function EBuyPanel({
     setError('');
     setBusy(true);
     try {
-      await api(url, body);
+      await requestJson(url, body);
       form?.reset();
-      setRequests((await api<{ requests: EBuyRequest[] }>(url)).requests);
+      setRequests(
+        (await requestJson<{ requests: EBuyRequest[] }>(url)).requests,
+      );
     } catch (problem) {
       setError(admin && problem instanceof Error ? problem.message : failure);
     } finally {
@@ -451,7 +406,7 @@ export function EBuyPanel({
                     </form>
                   )}
                   {admin && (
-                    <StaffUpdate
+                    <EBuyStaffUpdate
                       key={item.last_event_id}
                       item={item}
                       busy={busy}
@@ -475,263 +430,6 @@ export function EBuyPanel({
             })}
           </div>
         </>
-      )}
-    </section>
-  );
-}
-
-function StaffUpdate({
-  item,
-  busy,
-  save,
-}: {
-  item: EBuyRequest;
-  busy: boolean;
-  save: (body: object) => Promise<void>;
-}) {
-  const options = adminTransitions[item.status];
-  const [status, setStatus] = useState(options?.[0] ?? '');
-  if (!options) return null;
-  return (
-    <form
-      className="operations-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        void save({
-          action: 'staff-update',
-          id: item.id,
-          eventId: item.last_event_id,
-          status,
-          goodsXaf: Number(data.get('goods')),
-          shippingXaf: Number(data.get('shipping')),
-          availabilityConfirmed: data.has('availabilityConfirmed'),
-          details: data.get('details'),
-          tracking: data.get('tracking'),
-        });
-      }}
-    >
-      <label>
-        Next status
-        <select
-          value={status}
-          onChange={(event) => setStatus(event.target.value as EBuyStatus)}
-        >
-          {options.map((value) => (
-            <option key={value} value={value}>
-              {value === 'quoted' ? 'Publish quote' : statusCopy[value].en}
-            </option>
-          ))}
-        </select>
-      </label>
-      {status === 'quoted' && (
-        <>
-          <label>
-            Confirmed goods price in XAF
-            <input
-              name="goods"
-              type="number"
-              min="1"
-              step="1"
-              defaultValue={item.goods_xaf ?? ''}
-              required
-            />
-          </label>
-          <label>
-            Shipping to destination in XAF
-            <input
-              name="shipping"
-              type="number"
-              min="0"
-              step="1"
-              defaultValue={item.shipping_xaf ?? ''}
-              required
-            />
-          </label>
-          <label className="operations-wide">
-            Estimated delivery and quote notes
-            <textarea
-              name="details"
-              maxLength={2000}
-              defaultValue={item.quote_details ?? ''}
-              required
-            />
-          </label>
-          <div className="operations-wide">
-            <label>
-              <span>
-                <input type="checkbox" name="availabilityConfirmed" required />{' '}
-                I checked availability and the current price.
-              </span>
-            </label>
-            <p>Exclude customs charges. The customer pays them separately.</p>
-          </div>
-        </>
-      )}
-      {status === 'unavailable' && (
-        <label className="operations-wide">
-          Availability update
-          <textarea name="details" required maxLength={2000} />
-        </label>
-      )}
-      {status === 'shipped' && (
-        <label>
-          Tracking reference
-          <input name="tracking" maxLength={200} required />
-        </label>
-      )}
-      <button className="dialog-primary" disabled={busy}>
-        Save update
-      </button>
-    </form>
-  );
-}
-
-type Account = {
-  id: string;
-  name: string;
-  email: string;
-  role: 'user' | 'admin';
-  disabled: number;
-  email_verified_at: string | null;
-};
-type Archived = {
-  id: string;
-  title: string;
-  archived_at: string;
-  kind: 'part' | 'inquiry';
-};
-
-export function AdminRecords({
-  view,
-  onRestore,
-}: {
-  view: 'accounts' | 'archive';
-  onRestore: () => void;
-}) {
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [archive, setArchive] = useState<Archived[]>([]);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const url = `/api/admin?view=${view}`;
-  useEffect(() => {
-    const controller = new AbortController();
-    void api<{ accounts?: Account[]; archive?: Archived[] }>(
-      url,
-      undefined,
-      controller.signal,
-    )
-      .then((data) => {
-        setAccounts(data.accounts ?? []);
-        setArchive(data.archive ?? []);
-        setLoaded(true);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError('Could not load records.');
-      });
-    return () => controller.abort();
-  }, [url]);
-
-  async function save(body: object) {
-    setBusy(true);
-    setError('');
-    try {
-      await api('/api/admin', body);
-      const data = await api<{ accounts?: Account[]; archive?: Archived[] }>(
-        url,
-      );
-      setAccounts(data.accounts ?? []);
-      setArchive(data.archive ?? []);
-      if (view === 'archive') onRestore();
-    } catch (problem) {
-      setError(
-        problem instanceof Error
-          ? problem.message
-          : 'Could not save the change.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="operations">
-      <h2>{view === 'accounts' ? 'User accounts' : 'Archived requests'}</h2>
-      {error && (
-        <p className="auth-error" role="alert">
-          {error}
-        </p>
-      )}
-      {view === 'accounts'
-        ? accounts.map((account) => (
-            <form
-              className="operations-form operations-card"
-              key={`${account.id}:${account.disabled}:${account.role}`}
-              onSubmit={(event) => {
-                event.preventDefault();
-                const data = new FormData(event.currentTarget);
-                void save({
-                  action: 'account-update',
-                  id: account.id,
-                  role: data.get('role'),
-                  disabled: data.get('enabled') !== 'true',
-                });
-              }}
-            >
-              <div className="operations-wide">
-                <strong>{account.name}</strong>
-                <br />
-                {account.email} ·{' '}
-                {account.email_verified_at ? 'Verified' : 'Unverified'}
-              </div>
-              <label>
-                Role
-                <select name="role" defaultValue={account.role}>
-                  <option value="user">Customer</option>
-                  <option value="admin" disabled={!account.email_verified_at}>
-                    Administrator
-                  </option>
-                </select>
-              </label>
-              <label>
-                Status
-                <select
-                  name="enabled"
-                  defaultValue={account.disabled ? 'false' : 'true'}
-                >
-                  <option value="true">Enabled</option>
-                  <option value="false">Disabled</option>
-                </select>
-              </label>
-              <button className="dialog-primary" disabled={busy}>
-                Save account
-              </button>
-            </form>
-          ))
-        : archive.map((item) => (
-            <article
-              className="operations-card"
-              key={`${item.kind}:${item.id}`}
-            >
-              <h3>{item.title}</h3>
-              <p>
-                {item.kind === 'part' ? 'Part request' : 'Seller inquiry'} ·{' '}
-                {item.archived_at}
-              </p>
-              <button
-                className="dialog-primary"
-                disabled={busy}
-                onClick={() =>
-                  void save({ action: `${item.kind}-restore`, id: item.id })
-                }
-              >
-                Restore
-              </button>
-            </article>
-          ))}
-      {loaded && !accounts.length && !archive.length && (
-        <p>No records to show.</p>
       )}
     </section>
   );

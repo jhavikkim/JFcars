@@ -1,10 +1,16 @@
 'use client';
 
-import Image from 'next/image';
+import { defaultStorefrontTheme } from '@/lib/storefront-content';
 import {
-  defaultStorefrontTheme,
-  isSafeMediaSource,
-} from '@/lib/storefront-content';
+  StorefrontHeader,
+  type MarketplaceMode,
+  type StorefrontPage,
+  type StorefrontPanel,
+} from './storefront/header';
+import { StorefrontHero } from './storefront/hero';
+import { StorefrontResults } from './storefront/results';
+import { StorefrontFooter } from './storefront/footer';
+import { StorefrontFilters } from './storefront/filters';
 import type { AdminPersistenceStatus } from '@/components/jfcars/admin';
 import {
   type CSSProperties,
@@ -19,25 +25,11 @@ import {
 import {
   ArrowRight,
   CarFront,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Cog,
   GitCompareArrows,
-  Heart,
-  Images,
   KeyRound,
-  Languages,
-  MapPin,
-  Menu,
   MessageCircle,
   Search,
-  ShoppingBag,
-  ShoppingCart,
-  SlidersHorizontal,
-  Sparkles,
-  User,
   X,
 } from 'lucide-react';
 import {
@@ -54,42 +46,26 @@ import {
   VEHICLE_SELLING_ENABLED,
   copy,
   galleryCopy,
-  defaultHeroImage,
-  defaultHeroVideo,
   normalizeGallery,
   cars,
   brands,
   catalogBrands,
-  letters,
   money,
   compactMoney,
-  convertFromXaf,
-  convertToXaf,
-  currencyLabel,
   currencyRateDate,
   xafPerCurrency,
   isCurrency,
-  supportedCurrencies,
   rentalRate,
   localize,
-  numberFor,
-  carPlace,
   citiesByCountry,
-  profileCompletion,
   countryForCity,
-  languageLabels,
-  accessibilityCopy,
   ui,
   marketCopy,
-  footerCopy,
   flowCopy,
-  profileCopy,
 } from '@/components/jfcars/config';
-import { JFCARS_EMAILS } from '@/lib/brand';
-import { mailtoHref, whatsappHref } from '@/lib/contact';
+import { whatsappHref } from '@/lib/contact';
 import {
   isExchangeRateSnapshot,
-  type CurrencyRates,
   type ExchangeRateSnapshot,
 } from '@/lib/exchange-rates';
 
@@ -98,79 +74,6 @@ function LayerLoading({ label }: { label: string }) {
     <div className="lazy-layer-loading" aria-live="polite" aria-busy="true">
       <span aria-hidden="true" />
       <b>{label}</b>
-    </div>
-  );
-}
-
-function PriceRangeInputs({
-  currency,
-  rates,
-  minPrice,
-  maxPrice,
-  minLabel,
-  maxLabel,
-  step,
-  onMinCommit,
-  onMaxCommit,
-}: {
-  currency: Currency;
-  rates: CurrencyRates;
-  minPrice: string;
-  maxPrice: string;
-  minLabel: string;
-  maxLabel: string;
-  step: number;
-  onMinCommit: (value: string) => void;
-  onMaxCommit: (value: string) => void;
-}) {
-  const displayValue = (value: string) => {
-    if (value === 'Any') return '';
-    const converted = convertFromXaf(Number(value), currency, rates);
-    return currency === 'XAF' || currency === 'AOA'
-      ? String(Math.round(converted))
-      : converted.toFixed(2);
-  };
-  const [minDraft, setMinDraft] = useState(() => displayValue(minPrice));
-  const [maxDraft, setMaxDraft] = useState(() => displayValue(maxPrice));
-  const commit = (value: string, update: (next: string) => void) => {
-    const amount = Number(value);
-    update(
-      value && Number.isFinite(amount) && amount >= 0
-        ? String(convertToXaf(amount, currency, rates))
-        : 'Any',
-    );
-  };
-
-  return (
-    <div className="custom-price-range">
-      <label>
-        {minLabel}
-        <input
-          type="number"
-          min="0"
-          step={step}
-          value={minDraft}
-          onChange={(event) => setMinDraft(event.target.value)}
-          onBlur={() => commit(minDraft, onMinCommit)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-          }}
-        />
-      </label>
-      <label>
-        {maxLabel}
-        <input
-          type="number"
-          min="0"
-          step={step}
-          value={maxDraft}
-          onChange={(event) => setMaxDraft(event.target.value)}
-          onBlur={() => commit(maxDraft, onMaxCommit)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-          }}
-        />
-      </label>
     </div>
   );
 }
@@ -215,20 +118,14 @@ export default function JFCarsApp({
     [rentalCart, setRentalCart] = useState<number[]>([]),
     [inventory, setInventory] = useState<Car[]>(showSamples ? cars : []),
     [mobileFilters, setMobileFilters] = useState(false),
-    [mobileMenu, setMobileMenu] = useState(false),
-    [mode, setMode] = useState<'buy' | 'rent' | 'parts'>('buy'),
+    [mode, setMode] = useState<MarketplaceMode>('buy'),
     [heroVisible, setHeroVisible] = useState(true),
     [, setGalleryFocus] = useState(false),
-    [sitePage, setSitePage] = useState<
-      'market' | 'gallery' | 'about' | 'contact' | 'ebuy'
-    >('market'),
+    [sitePage, setSitePage] = useState<StorefrontPage>('market'),
     [brand, setBrand] = useState('All'),
     [model, setModel] = useState('All'),
-    [panel, setPanel] = useState<'auth' | 'cart' | 'profile' | 'admin' | null>(
-      null,
-    ),
+    [panel, setPanel] = useState<StorefrontPanel | null>(null),
     [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin'),
-    [marketMenuOpen, setMarketMenuOpen] = useState(false),
     [verificationStatus, setVerificationStatus] = useState<
       'success' | 'invalid' | null
     >(null),
@@ -269,7 +166,6 @@ export default function JFCarsApp({
   const filterPanelRef = useRef<HTMLElement>(null);
   const filterCloseRef = useRef<HTMLButtonElement>(null);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
-  const marketSelectorRef = useRef<HTMLDivElement>(null);
   const adminSyncInFlightRef = useRef(false);
   const adminSyncQueuedRef = useRef(false);
   const adminSyncConflictRef = useRef(false);
@@ -298,8 +194,7 @@ export default function JFCarsApp({
   const t = copy[lang],
     u = ui[lang],
     m = marketCopy[lang],
-    f = flowCopy[lang],
-    a = accessibilityCopy[lang];
+    f = flowCopy[lang];
   const loadingLabel = {
     en: 'Loading…',
     fr: 'Chargement…',
@@ -318,25 +213,7 @@ export default function JFCarsApp({
       current ? { ...current, preferredCurrency: next } : current,
     );
   };
-  useEffect(() => {
-    if (!marketMenuOpen) return;
-    const closeOutside = (event: PointerEvent) => {
-      if (
-        marketSelectorRef.current &&
-        !marketSelectorRef.current.contains(event.target as Node)
-      )
-        setMarketMenuOpen(false);
-    };
-    const closeWithKeyboard = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMarketMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    window.addEventListener('keydown', closeWithKeyboard);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside);
-      window.removeEventListener('keydown', closeWithKeyboard);
-    };
-  }, [marketMenuOpen]);
+
   const galleryItems = normalizeGallery(storefrontContent.gallery);
   const currencyCode = (
     {
@@ -356,67 +233,32 @@ export default function JFCarsApp({
           : 'en-GB',
     { dateStyle: 'medium', timeZone: 'UTC' },
   ).format(new Date(`${exchangeRateSnapshot.asOf}T12:00:00Z`));
-  const currencyDisclosure =
-    exchangeRateSnapshot.live
-      ? lang === 'fr'
-        ? `Conversion indicative · taux quotidiens actualisés le ${currencyRateLabel}. Le vendeur confirme le montant final.`
-        : lang === 'es'
-          ? `Conversión indicativa · tipos diarios actualizados el ${currencyRateLabel}. El vendedor confirma el importe final.`
-          : lang === 'pt'
-            ? `Conversão indicativa · taxas diárias atualizadas em ${currencyRateLabel}. O vendedor confirma o valor final.`
-            : `Indicative conversion · daily rates updated ${currencyRateLabel}. The seller confirms the final amount.`
-      : lang === 'fr'
-        ? `Conversion indicative · dernière référence vérifiée le ${currencyRateLabel}. Mise à jour en direct temporairement indisponible.`
-        : lang === 'es'
-          ? `Conversión indicativa · última referencia verificada el ${currencyRateLabel}. La actualización en directo no está disponible temporalmente.`
-          : lang === 'pt'
-            ? `Conversão indicativa · última referência verificada em ${currencyRateLabel}. A atualização em direto está temporariamente indisponível.`
-            : `Indicative conversion · last verified ${currencyRateLabel}. Live update is temporarily unavailable.`;
-  const marketSelectorDone =
-    lang === 'fr'
-      ? 'Terminé'
-      : lang === 'es'
-        ? 'Listo'
-        : lang === 'pt'
-          ? 'Concluído'
-          : 'Done';
-  const marketRateStatus = exchangeRateSnapshot.live
+  const currencyDisclosure = exchangeRateSnapshot.live
     ? lang === 'fr'
-      ? `Taux quotidiens actualisés · ${currencyRateLabel}`
+      ? `Conversion indicative · taux quotidiens actualisés le ${currencyRateLabel}. Le vendeur confirme le montant final.`
       : lang === 'es'
-        ? `Tipos diarios actualizados · ${currencyRateLabel}`
+        ? `Conversión indicativa · tipos diarios actualizados el ${currencyRateLabel}. El vendedor confirma el importe final.`
         : lang === 'pt'
-          ? `Taxas diárias atualizadas · ${currencyRateLabel}`
-          : `Daily rates updated · ${currencyRateLabel}`
+          ? `Conversão indicativa · taxas diárias atualizadas em ${currencyRateLabel}. O vendedor confirma o valor final.`
+          : `Indicative conversion · daily rates updated ${currencyRateLabel}. The seller confirms the final amount.`
     : lang === 'fr'
-      ? `Taux de secours vérifiés · ${currencyRateLabel}`
+      ? `Conversion indicative · dernière référence vérifiée le ${currencyRateLabel}. Mise à jour en direct temporairement indisponible.`
       : lang === 'es'
-        ? `Tipos de respaldo verificados · ${currencyRateLabel}`
+        ? `Conversión indicativa · última referencia verificada el ${currencyRateLabel}. La actualización en directo no está disponible temporalmente.`
         : lang === 'pt'
-          ? `Taxas de reserva verificadas · ${currencyRateLabel}`
-          : `Verified fallback rates · ${currencyRateLabel}`;
-  const priceInputStep =
-    currency === 'XAF'
-      ? mode === 'rent'
-        ? 1000
-        : 100000
-      : currency === 'AOA'
-        ? mode === 'rent'
-          ? 1000
-          : 100000
-        : mode === 'rent'
-          ? 5
-          : 500;
+          ? `Conversão indicativa · última referência verificada em ${currencyRateLabel}. A atualização em direto está temporariamente indisponível.`
+          : `Indicative conversion · last verified ${currencyRateLabel}. Live update is temporarily unavailable.`;
+
   const modeInventory = useMemo(
     () =>
-      inventory.filter((car) =>
-        (showSamples || !car.sample) &&
-        (mode !== 'rent' || (
-              (car.origin || 'local') === 'local' &&
+      inventory.filter(
+        (car) =>
+          (showSamples || !car.sample) &&
+          (mode !== 'rent' ||
+            ((car.origin || 'local') === 'local' &&
               car.rentable === true &&
               car.available !== false &&
-              rentalRate(car) > 0
-        )),
+              rentalRate(car) > 0)),
       ),
     [inventory, mode, showSamples],
   );
@@ -624,7 +466,9 @@ export default function JFCarsApp({
         marketplaceResult.status === 'fulfilled' &&
         Array.isArray(marketplaceResult.value.inventory)
           ? marketplaceResult.value.inventory
-          : showSamples ? cars : [];
+          : showSamples
+            ? cars
+            : [];
       const requestedCarId = Number(params.get('car'));
       if (Number.isInteger(requestedCarId) && requestedCarId > 0) {
         const requestedCar = loadedInventoryForSession.find(
@@ -1130,7 +974,6 @@ export default function JFCarsApp({
   };
   const scrollToSection = (id: 'inventory' | 'gallery', showHero = true) => {
     setHeroVisible(showHero);
-    setMobileMenu(false);
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const target = document.getElementById(id);
@@ -1193,7 +1036,6 @@ export default function JFCarsApp({
     });
     setSitePage(page);
     setGalleryFocus(false);
-    setMobileMenu(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const openVehicle = (car: Car) => {
@@ -1334,46 +1176,7 @@ export default function JFCarsApp({
       () => updateFacet(setSeats, 'Any'),
     ],
   ].filter(Boolean) as [string, () => void][];
-  const locationFilterCount = [
-    mode !== 'rent' ? origin : 'Any',
-    country,
-    mode !== 'rent' ? importRegion : 'Any',
-    location,
-  ].filter((value) => value !== 'Any').length;
-  const essentialsFilterCount = [
-    minPrice,
-    maxPrice,
-    minYear,
-    body,
-    fuel,
-  ].filter((value) => value !== 'Any').length;
-  const specificationsFilterCount = [
-    engineMax,
-    sellerType,
-    maxKm,
-    transmission,
-    drivetrain,
-    color,
-    doors,
-    seats,
-  ].filter((value) => value !== 'Any').length;
-  const priceFilterSummary = (() => {
-    const suffix = mode === 'rent' ? `/${f.day}` : '';
-    if (minPrice !== 'Any' && maxPrice !== 'Any')
-      return `${money(Number(minPrice), lang, currency, exchangeRates)} – ${money(Number(maxPrice), lang, currency, exchangeRates)}${suffix}`;
-    if (minPrice !== 'Any')
-      return `≥ ${money(Number(minPrice), lang, currency, exchangeRates)}${suffix}`;
-    if (maxPrice !== 'Any')
-      return `≤ ${money(Number(maxPrice), lang, currency, exchangeRates)}${suffix}`;
-    return '';
-  })();
-  const pageSize = 6;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const visibleCars = filtered.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize,
-  );
+
   const storefrontTheme = {
     ...defaultStorefrontTheme,
     ...storefrontContent.theme,
@@ -1399,446 +1202,58 @@ export default function JFCarsApp({
   );
   return (
     <main style={storefrontStyle}>
-      <header className="topbar">
-        <button
-          className="logo"
-          onClick={() => {
-            pushNavigationState((params) => {
-              params.delete('view');
-              params.delete('car');
-            });
-            setSitePage('market');
-            setSelectedCar(null);
-            setHeroVisible(true);
-            setGalleryFocus(false);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        >
-          <span>JF</span>cars<i>.</i>
-        </button>
-        <nav>
-          <button
-            className={mode === 'buy' && sitePage === 'market' ? 'active' : ''}
-            onClick={() => headerNavigate('buy')}
-          >
-            {u.buyCar}
-          </button>
-          <button
-            className={mode === 'rent' && sitePage === 'market' ? 'active' : ''}
-            onClick={() => headerNavigate('rent')}
-          >
-            {u.rentCar}
-          </button>
-          <button
-            className={
-              mode === 'parts' && sitePage === 'market' ? 'active' : ''
-            }
-            onClick={() => headerNavigate('parts')}
-          >
-            {u.parts}
-          </button>
-          <button className={sitePage === 'ebuy' ? 'active' : ''} onClick={() => informationNavigate('ebuy')}>eBuy</button>
-          <button
-            className={sitePage === 'gallery' ? 'active' : ''}
-            onClick={galleryNavigate}
-          >
-            {galleryCopy[lang].nav}
-          </button>
-          <button
-            className={sitePage === 'about' ? 'active' : ''}
-            onClick={() => informationNavigate('about')}
-          >
-            {footerCopy[lang].about}
-          </button>
-          <button
-            className={sitePage === 'contact' ? 'active' : ''}
-            onClick={() => informationNavigate('contact')}
-          >
-            {footerCopy[lang].contact}
-          </button>
-          {isAdmin && (
-            <button
-              onClick={() => {
-                setHeroVisible(false);
-                setGalleryFocus(false);
-                setPanel('admin');
-              }}
-            >
-              Admin
-            </button>
-          )}
-        </nav>
-        <div className="actions">
-          <div className="market-selector" ref={marketSelectorRef}>
-            <button
-              className="market-selector-trigger"
-              type="button"
-              aria-expanded={marketMenuOpen}
-              aria-controls="market-preferences-menu"
-              aria-label={`${a.language}: ${languageLabels[lang][lang]}. ${currencyLabel(currency)}`}
-              onClick={() => setMarketMenuOpen((open) => !open)}
-            >
-              <span aria-hidden="true">
-                {lang === 'fr'
-                  ? '🇫🇷'
-                  : lang === 'es'
-                    ? '🇪🇸'
-                    : lang === 'pt'
-                      ? '🇦🇴'
-                      : '🇬🇧'}
-              </span>
-              <b>{currencyCode}</b>
-              <ChevronDown aria-hidden="true" />
-            </button>
-            {marketMenuOpen && (
-              <div
-                className="market-selector-menu"
-                id="market-preferences-menu"
-              >
-                <section>
-                  <p>
-                    <Languages aria-hidden="true" />
-                    {a.language}
-                  </p>
-                  <div className="market-language-options">
-                    {(
-                      [
-                        ['en', '🇬🇧'],
-                        ['fr', '🇫🇷'],
-                        ['es', '🇪🇸'],
-                        ['pt', '🇦🇴'],
-                      ] as const
-                    ).map(([code, flag]) => (
-                      <button
-                        key={code}
-                        type="button"
-                        className={lang === code ? 'active' : ''}
-                        aria-pressed={lang === code}
-                        onClick={() => changeLanguage(code)}
-                      >
-                        <span aria-hidden="true">{flag}</span>
-                        {languageLabels[lang][code]}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-                <section>
-                  <p>
-                    {lang === 'fr'
-                      ? 'Devise'
-                      : lang === 'es'
-                        ? 'Moneda'
-                        : lang === 'pt'
-                          ? 'Moeda'
-                          : 'Currency'}
-                  </p>
-                  <div className="market-currency-options">
-                    {supportedCurrencies.map((code) => (
-                      <button
-                        key={code}
-                        type="button"
-                        className={currency === code ? 'active' : ''}
-                        aria-pressed={currency === code}
-                        onClick={() => changeCurrency(code)}
-                      >
-                        {currencyLabel(code)}
-                      </button>
-                    ))}
-                  </div>
-                  <small className="market-rate-status" aria-live="polite">
-                    {marketRateStatus}
-                  </small>
-                </section>
-                <div className="market-selector-actions">
-                  <button
-                    type="button"
-                    className="market-selector-done"
-                    onClick={() => setMarketMenuOpen(false)}
-                  >
-                    {marketSelectorDone}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          <button
-            className="saved"
-            aria-label={u.cart}
-            onClick={() => setPanel('cart')}
-          >
-            <ShoppingCart size={18} />
-            <span>{u.cart}</span>
-            {cart.length + rentalCart.length > 0 && (
-              <b>{cart.length + rentalCart.length}</b>
-            )}
-          </button>
-          <button
-            className={`account${user && profileCompletion(user) < 100 ? ' incomplete' : ''}`}
-            aria-label={
-              user
-                ? `${user.name}${profileCompletion(user) < 100 ? ` · ${profileCopy[lang].completeAction}` : ''}`
-                : u.signIn
-            }
-            onClick={() => setPanel(user ? 'profile' : 'auth')}
-          >
-            {user ? (
-              <i className="account-avatar">{user.name.slice(0, 1)}</i>
-            ) : (
-              <User size={18} />
-            )}
-            <span>{user ? user.name.split(' ')[0] : u.signIn}</span>
-          </button>
-          {VEHICLE_SELLING_ENABLED && (
-            <button className="sell" onClick={() => user ? setSellOpen(true) : setPanel('auth')}>
-              {t.sell}
-              <ArrowRight size={17} />
-            </button>
-          )}
-          <button
-            className="menu"
-            aria-label={a.menu}
-            aria-expanded={mobileMenu}
-            onClick={() => setMobileMenu((v) => !v)}
-          >
-            {mobileMenu ? <X /> : <Menu />}
-          </button>
-        </div>
-      </header>
-      {mobileMenu && (
-        <nav className="mobile-nav">
-          <button
-            onClick={() => {
-              setPanel(user ? 'profile' : 'auth');
-              setMobileMenu(false);
-            }}
-          >
-            {user ? footerCopy[lang].account : u.signIn}
-          </button>
-          <button
-            onClick={() => {
-              headerNavigate('buy');
-              setMobileMenu(false);
-            }}
-          >
-            {u.buyCar}
-          </button>
-          <button
-            onClick={() => {
-              headerNavigate('rent');
-              setMobileMenu(false);
-            }}
-          >
-            {u.rentCar}
-          </button>
-          <button
-            onClick={() => {
-              headerNavigate('parts');
-              setMobileMenu(false);
-            }}
-          >
-            {u.parts}
-          </button>
-          <button onClick={() => informationNavigate('ebuy')}>eBuy</button>
-          <button onClick={galleryNavigate}>{galleryCopy[lang].nav}</button>
-          <button
-            onClick={() => {
-              informationNavigate('about');
-            }}
-          >
-            {footerCopy[lang].about}
-          </button>
-          <button
-            onClick={() => {
-              informationNavigate('contact');
-            }}
-          >
-            {footerCopy[lang].contact}
-          </button>
-          <button
-            onClick={() => {
-              setInfoTopic('help');
-              setMobileMenu(false);
-            }}
-          >
-            {footerCopy[lang].help}
-          </button>
-          <button
-            onClick={() => {
-              setInfoTopic('privacy');
-              setMobileMenu(false);
-            }}
-          >
-            {footerCopy[lang].privacy}
-          </button>
-          <button
-            onClick={() => {
-              setInfoTopic('terms');
-              setMobileMenu(false);
-            }}
-          >
-            {footerCopy[lang].terms}
-          </button>
-          {isAdmin && (
-            <button
-              onClick={() => {
-                setHeroVisible(false);
-                setGalleryFocus(false);
-                setPanel('admin');
-                setMobileMenu(false);
-              }}
-            >
-              Admin console
-            </button>
-          )}
-        </nav>
-      )}
-      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
-        <button
-          className={
-            sitePage === 'market' && mode === 'buy' && origin !== 'abroad'
-              ? 'active'
-              : ''
-          }
-          onClick={() => {
-            setOrigin('Any');
-            headerNavigate('buy');
-          }}
-        >
-          <CarFront />
-          <span>
-            {lang === 'fr'
-              ? 'Acheter'
-              : lang === 'es'
-                ? 'Comprar'
-                : lang === 'pt'
-                  ? 'Comprar'
-                  : 'Buy'}
-          </span>
-        </button>
-        <button
-          className={sitePage === 'market' && mode === 'rent' ? 'active' : ''}
-          onClick={() => headerNavigate('rent')}
-        >
-          <KeyRound />
-          <span>
-            {lang === 'fr'
-              ? 'Louer'
-              : lang === 'es'
-                ? 'Alquilar'
-                : lang === 'pt'
-                  ? 'Alugar'
-                  : 'Rent'}
-          </span>
-        </button>
-        <button
-          className={sitePage === 'gallery' ? 'active' : ''}
-          onClick={galleryNavigate}
-        >
-          <Images />
-          <span>{galleryCopy[lang].nav}</span>
-        </button>
-        <button className={sitePage === 'ebuy' ? 'active' : ''} onClick={() => informationNavigate('ebuy')}>
-          <ShoppingBag />
-          <span>eBuy</span>
-        </button>
-      </nav>
+      <StorefrontHeader
+        lang={lang}
+        currency={currency}
+        exchangeRateSnapshot={exchangeRateSnapshot}
+        mode={mode}
+        sitePage={sitePage}
+        origin={origin}
+        cartCount={cart.length + rentalCart.length}
+        user={user}
+        isAdmin={isAdmin}
+        changeLanguage={changeLanguage}
+        changeCurrency={changeCurrency}
+        goHome={() => {
+          pushNavigationState((params) => {
+            params.delete('view');
+            params.delete('car');
+          });
+          setSitePage('market');
+          setSelectedCar(null);
+          setHeroVisible(true);
+          setGalleryFocus(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        headerNavigate={headerNavigate}
+        galleryNavigate={galleryNavigate}
+        informationNavigate={informationNavigate}
+        setPanel={setPanel}
+        setInfoTopic={setInfoTopic}
+        openAdmin={() => {
+          setHeroVisible(false);
+          setGalleryFocus(false);
+          setPanel('admin');
+        }}
+        openSell={() => setSellOpen(true)}
+        resetOrigin={() => setOrigin('Any')}
+      />
       {sitePage === 'market' && (
         <>
-          {heroVisible && (
-            <section className="hero">
-              <div className="hero-copy">
-                <p className="eyebrow">
-                  <Sparkles size={15} /> {f.eyebrow}
-                </p>
-                <h1>{storefrontContent[lang]?.headline || t.hero}</h1>
-                <p>{storefrontContent[lang]?.description || t.sub}</p>
-                <div className="searchbar">
-                  <Search />
-                  <input
-                    value={query}
-                    onChange={(e) => updateFacet(setQuery, e.target.value)}
-                    placeholder={t.search}
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      className="clear"
-                      onClick={() => updateFacet(setQuery, '')}
-                      aria-label={a.clearSearch}
-                    >
-                      <X />
-                    </button>
-                  )}
-                  <button
-                    className="searchbtn"
-                    onClick={() =>
-                      document
-                        .getElementById('inventory')
-                        ?.scrollIntoView({ behavior: 'smooth' })
-                    }
-                  >
-                    {t.go}
-                    <ArrowRight />
-                  </button>
-                </div>
-                <div className="quick">
-                  <span>{t.quick}:</span>
-                  {f.quick.map((label, index) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() =>
-                        index === 0
-                          ? updateFacet(setFuel, 'Electric')
-                          : index === 1
-                            ? updateFacet(setBody, 'SUV')
-                            : updateFacet(setMaxPrice, '20000000')
-                      }
-                    >
-                      {index === 2
-                        ? `${m.under} ${compactMoney(
-                            20000000,
-                            lang,
-                            currency,
-                            exchangeRates,
-                          )}`
-                        : label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="hero-art">
-                <HeroVideo
-                  src={
-                    isSafeMediaSource(storefrontContent.heroVideo)
-                      ? storefrontContent.heroVideo
-                      : defaultHeroVideo
-                  }
-                  poster={
-                    isSafeMediaSource(storefrontContent.heroImage)
-                      ? storefrontContent.heroImage
-                      : defaultHeroImage
-                  }
-                  playLabel={a.playHero}
-                  pauseLabel={a.pauseHero}
-                />
-                <div className="stat">
-                  <b>5</b>
-                  <span>{f.markets}</span>
-                </div>
-                <div className="shape shape-one" />
-                <div className="shape shape-two" />
-              </div>
-            </section>
-          )}
-          <section className="trust">
-            {m.trust.map((x) => (
-              <span key={x}>
-                <Check />
-                {x}
-              </span>
-            ))}
-          </section>
+          <StorefrontHero
+            heroVisible={heroVisible}
+            storefrontContent={storefrontContent}
+            query={query}
+            lang={lang}
+            currency={currency}
+            exchangeRates={exchangeRates}
+            onQueryChange={(value) => updateFacet(setQuery, value)}
+            onQuickFilter={(index) => {
+              if (index === 0) updateFacet(setFuel, 'Electric');
+              else if (index === 1) updateFacet(setBody, 'SUV');
+              else updateFacet(setMaxPrice, '20000000');
+            }}
+          />
           <section
             className={`brand-search ${mode === 'parts' ? 'parts-mode' : ''}`}
             id="inventory"
@@ -2036,735 +1451,146 @@ export default function JFCarsApp({
             />
           ) : (
             <section className="market">
-              <aside
-                ref={filterPanelRef}
-                id="market-filters"
-                className={mobileFilters ? 'filters open' : 'filters'}
-                role={mobileFilters ? 'dialog' : undefined}
-                aria-modal={mobileFilters || undefined}
-                aria-label={t.filters}
-              >
-                <div className="filter-head">
-                  <h2>{t.filters}</h2>
-                  <button
-                    type="button"
-                    className="filter-reset"
-                    onClick={reset}
-                  >
-                    {t.reset}
-                  </button>
-                  <button
-                    ref={filterCloseRef}
-                    type="button"
-                    className="filter-close"
-                    onClick={() => setMobileFilters(false)}
-                    aria-label={a.closeFilters}
-                  >
-                    <X />
-                  </button>
-                </div>
-                <FilterSection
-                  title={m.browse}
-                  activeCount={brand === 'All' ? 0 : 1}
-                >
-                  <div className="directory-title">
-                    <span>
-                      {modeInventory.filter((c) => !c.hidden).length}{' '}
-                      {m.listings}
-                    </span>
-                  </div>
-                  <div className="az-grid">
-                    {letters.map((l) => (
-                      <button
-                        type="button"
-                        key={l}
-                        disabled={
-                          !directoryBrands.some((b) => b.name.startsWith(l))
-                        }
-                        onClick={() => {
-                          const match = directoryBrands.find((b) =>
-                            b.name.startsWith(l),
-                          );
-                          if (match) chooseBrand(match.name);
-                        }}
-                        aria-label={`${m.browse}: ${l}`}
-                      >
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="brand-list">
-                    <button
-                      type="button"
-                      className={brand === 'All' ? 'active' : ''}
-                      onClick={() => chooseBrand('All')}
-                      aria-pressed={brand === 'All'}
-                    >
-                      <span>{m.allBrands}</span>
-                      <b>{modeInventory.filter((c) => !c.hidden).length}</b>
-                    </button>
-                    {directoryBrands.map((b) => (
-                      <button
-                        type="button"
-                        key={b.name}
-                        className={brand === b.name ? 'active' : ''}
-                        onClick={() => chooseBrand(b.name)}
-                        aria-pressed={brand === b.name}
-                      >
-                        <span>{b.name}</span>
-                        <b>{b.count}</b>
-                      </button>
-                    ))}
-                  </div>
-                </FilterSection>
-                <FilterSection
-                  title={m.locationGroup}
-                  activeCount={locationFilterCount}
-                  defaultOpen
-                >
-                  {mode !== 'rent' && (
-                    <Filter
-                      key="source"
-                      title={m.source}
-                      value={origin}
-                      set={(value) => {
-                        setOrigin(value);
-                        setPage(1);
-                        if (value === 'local') setImportRegion('Any');
-                        if (value === 'abroad') {
-                          setCountry('Any');
-                          setLocation('Any');
-                        }
-                      }}
-                      values={['Any', 'local', 'abroad']}
-                      labels={[t.any, m.local, m.abroad]}
-                      defaultOpen
-                    />
-                  )}
-                  {(mode === 'rent' || origin !== 'abroad') && (
-                    <Filter
-                      key="country"
-                      title={m.country}
-                      value={country}
-                      set={(value) => {
-                        setCountry(value);
-                        setPage(1);
-                        if (value !== 'Any') {
-                          setOrigin('local');
-                          setImportRegion('Any');
-                        }
-                        if (
-                          location !== 'Any' &&
-                          value !== 'Any' &&
-                          !citiesByCountry[value]?.includes(location)
-                        )
-                          setLocation('Any');
-                      }}
-                      values={[
-                        'Any',
-                        'Republic of the Congo',
-                        'Angola',
-                        'Cameroon',
-                        'Gabon',
-                        'DR Congo',
-                      ]}
-                      labels={[
-                        t.any,
-                        ...[
-                          'Republic of the Congo',
-                          'Angola',
-                          'Cameroon',
-                          'Gabon',
-                          'DR Congo',
-                        ].map((value) => localize(value, lang)),
-                      ]}
-                    />
-                  )}
-                  {mode !== 'rent' && origin !== 'local' && (
-                    <Filter
-                      key="import-region"
-                      title={m.importRegion}
-                      value={importRegion}
-                      set={(value) => {
-                        setImportRegion(value);
-                        setPage(1);
-                        if (value !== 'Any') {
-                          setOrigin('abroad');
-                          setCountry('Any');
-                          setLocation('Any');
-                        }
-                      }}
-                      values={['Any', 'Europe', 'Asia', 'America']}
-                      labels={[
-                        t.any,
-                        ...['Europe', 'Asia', 'America'].map((value) =>
-                          localize(value, lang),
-                        ),
-                      ]}
-                    />
-                  )}
-                  {(mode === 'rent' || origin !== 'abroad') && (
-                    <Filter
-                      key="location"
-                      title={m.location}
-                      value={location}
-                      set={(value) => {
-                        setLocation(value);
-                        setPage(1);
-                        if (value !== 'Any') {
-                          setOrigin('local');
-                          setImportRegion('Any');
-                          setCountry(countryForCity(value) || 'Any');
-                        }
-                      }}
-                      values={[
-                        'Any',
-                        ...(country === 'Any'
-                          ? Object.values(citiesByCountry).flat()
-                          : citiesByCountry[country] || []),
-                      ]}
-                      labels={[
-                        t.any,
-                        ...(country === 'Any'
-                          ? Object.values(citiesByCountry).flat()
-                          : citiesByCountry[country] || []),
-                      ]}
-                    />
-                  )}
-                </FilterSection>
-                <FilterSection
-                  title={m.essentialsGroup}
-                  activeCount={essentialsFilterCount}
-                  defaultOpen
-                >
-                  <Filter
-                    key={`price-${mode}`}
-                    title={mode === 'rent' ? m.dailyPrice : t.price}
-                    value={maxPrice}
-                    set={(value) => updateFacet(setMaxPrice, value)}
-                    values={
-                      mode === 'rent'
-                        ? ['Any', '30000', '40000', '50000', '60000']
-                        : [
-                            'Any',
-                            '15000000',
-                            '20000000',
-                            '25000000',
-                            '30000000',
-                          ]
-                    }
-                    labels={
-                      mode === 'rent'
-                        ? [
-                            t.any,
-                            ...[30000, 40000, 50000, 60000].map(
-                              (amount) =>
-                                `${compactMoney(amount, lang, currency, exchangeRates)}/${f.day}`,
-                            ),
-                          ]
-                        : [
-                            t.any,
-                            ...[15000000, 20000000, 25000000, 30000000].map(
-                              (amount) =>
-                                compactMoney(
-                                  amount,
-                                  lang,
-                                  currency,
-                                  exchangeRates,
-                                ),
-                            ),
-                          ]
-                    }
-                    defaultOpen
-                    active={minPrice !== 'Any' || maxPrice !== 'Any'}
-                    summary={priceFilterSummary}
-                  >
-                    <PriceRangeInputs
-                      key={`${currency}:${mode}:${minPrice}:${maxPrice}:${exchangeRates[currency]}`}
-                      currency={currency}
-                      rates={exchangeRates}
-                      minPrice={minPrice}
-                      maxPrice={maxPrice}
-                      minLabel={`${m.minPrice.replace('FCFA', currencyCode)}${mode === 'rent' ? ` / ${f.day}` : ''}`}
-                      maxLabel={`${m.maxPrice.replace('FCFA', currencyCode)}${mode === 'rent' ? ` / ${f.day}` : ''}`}
-                      step={priceInputStep}
-                      onMinCommit={(value) => updateFacet(setMinPrice, value)}
-                      onMaxCommit={(value) => updateFacet(setMaxPrice, value)}
-                    />
-                  </Filter>
-                  <Filter
-                    key="year"
-                    title={m.year}
-                    value={minYear}
-                    set={(value) => updateFacet(setMinYear, value)}
-                    values={['Any', '2024', '2023', '2022', '2020']}
-                    labels={[t.any, '2024', '2023', '2022', '2020']}
-                  />
-                  <Filter
-                    key="body"
-                    title={t.body}
-                    value={body}
-                    set={(value) => updateFacet(setBody, value)}
-                    values={[
-                      'Any',
-                      'SUV',
-                      'Sedan',
-                      'Hatchback',
-                      'Wagon',
-                      'Coupe',
-                      'Pickup',
-                      'Van',
-                    ]}
-                    labels={[
-                      t.any,
-                      'SUV',
-                      ...[
-                        'Sedan',
-                        'Hatchback',
-                        'Wagon',
-                        'Coupe',
-                        'Pickup',
-                        'Van',
-                      ].map((value) => localize(value, lang)),
-                    ]}
-                  />
-                  <Filter
-                    key="fuel"
-                    title={t.fuel}
-                    value={fuel}
-                    set={(value) => updateFacet(setFuel, value)}
-                    values={['Any', 'Electric', 'Hybrid', 'Petrol', 'Diesel']}
-                    labels={[
-                      t.any,
-                      ...['Electric', 'Hybrid', 'Petrol', 'Diesel'].map(
-                        (value) => localize(value, lang),
-                      ),
-                    ]}
-                  />
-                </FilterSection>
-                <FilterSection
-                  title={m.specificationsGroup}
-                  activeCount={specificationsFilterCount}
-                >
-                  <Filter
-                    key="engine"
-                    title={m.engine}
-                    value={engineMax}
-                    set={(value) => updateFacet(setEngineMax, value)}
-                    values={['Any', '1.6', '2', '3', '4']}
-                    labels={[t.any, '≤ 1.6 L', '≤ 2.0 L', '≤ 3.0 L', '≤ 4.0 L']}
-                  />
-                  <Filter
-                    key="seller"
-                    title={m.sellerType}
-                    value={sellerType}
-                    set={(value) => updateFacet(setSellerType, value)}
-                    values={['Any', 'Dealer', 'Private']}
-                    labels={[
-                      t.any,
-                      localize('Dealer', lang),
-                      localize('Private', lang),
-                    ]}
-                  />
-                  <Filter
-                    key="mileage"
-                    title={m.mileage}
-                    value={maxKm}
-                    set={(value) => updateFacet(setMaxKm, value)}
-                    values={['Any', '20000', '40000', '60000']}
-                    labels={[t.any, '≤20k', '≤40k', '≤60k']}
-                  />
-                  <Filter
-                    key="transmission"
-                    title={m.transmission}
-                    value={transmission}
-                    set={(value) => updateFacet(setTransmission, value)}
-                    values={['Any', 'Automatic', 'Manual']}
-                    labels={[
-                      t.any,
-                      localize('Automatic', lang),
-                      localize('Manual', lang),
-                    ]}
-                  />
-                  <Filter
-                    key="drivetrain"
-                    title={m.drivetrain}
-                    value={drivetrain}
-                    set={(value) => updateFacet(setDrivetrain, value)}
-                    values={['Any', 'FWD', 'RWD', 'AWD']}
-                    labels={[t.any, 'FWD', 'RWD', 'AWD']}
-                  />
-                  <Filter
-                    key="color"
-                    title={m.color}
-                    value={color}
-                    set={(value) => updateFacet(setColor, value)}
-                    values={[
-                      'Any',
-                      'Black',
-                      'White',
-                      'Silver',
-                      'Blue',
-                      'Yellow',
-                      'Sage',
-                    ]}
-                    labels={[
-                      t.any,
-                      ...[
-                        'Black',
-                        'White',
-                        'Silver',
-                        'Blue',
-                        'Yellow',
-                        'Sage',
-                      ].map((value) => localize(value, lang)),
-                    ]}
-                  />
-                  <Filter
-                    key="doors"
-                    title={m.doors}
-                    value={doors}
-                    set={(value) => updateFacet(setDoors, value)}
-                    values={['Any', '2', '4', '5']}
-                    labels={[t.any, '2', '4', '5']}
-                  />
-                  <Filter
-                    key="seats"
-                    title={m.seats}
-                    value={seats}
-                    set={(value) => updateFacet(setSeats, value)}
-                    values={['Any', '2', '5', '7']}
-                    labels={[t.any, '2', '5', '7']}
-                  />
-                </FilterSection>
-                <button
-                  type="button"
-                  className="show-results"
-                  onClick={() => setMobileFilters(false)}
-                >
-                  {m.show} {filtered.length} {m.cars}
-                </button>
-              </aside>
-              <div className="inventory">
-                <div className="inventory-head">
-                  <div>
-                    <p>{mode === 'rent' ? m.rentReady : t.popular}</p>
-                    <h2 aria-live="polite">
-                      {filtered.length} {mode === 'rent' ? m.trip : t.results}
-                    </h2>
-                  </div>
-                  <div>
-                    <button
-                      ref={filterButtonRef}
-                      type="button"
-                      className="mobile-filter"
-                      onClick={() => setMobileFilters(true)}
-                      aria-expanded={mobileFilters}
-                      aria-controls="market-filters"
-                    >
-                      <SlidersHorizontal /> {t.filters}
-                      {activeFilters.length > 0 && ` (${activeFilters.length})`}
-                    </button>
-                    <select
-                      value={sort}
-                      onChange={(e) => updateFacet(setSort, e.target.value)}
-                      aria-label={t.sort}
-                    >
-                      <option value="recommended">{t.sort}</option>
-                      <option value="price-low">{m.sort[0]}</option>
-                      <option value="price-high">{m.sort[1]}</option>
-                      <option value="newest">{m.sort[2]}</option>
-                      <option value="oldest">{m.sort[3]}</option>
-                      <option value="mileage">{m.sort[4]}</option>
-                      <option value="engine">{m.sort[5]}</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="listing-flags" aria-label={u.refine}>
-                  <button
-                    type="button"
-                    className={verifiedOnly ? 'active' : ''}
-                    onClick={() => {
-                      setVerifiedOnly((value) => !value);
-                      setPage(1);
-                    }}
-                    aria-pressed={verifiedOnly}
-                  >
-                    <Check /> {m.verifiedOnly}
-                  </button>
-                  <button
-                    type="button"
-                    className={availableOnly ? 'active' : ''}
-                    onClick={() => {
-                      setAvailableOnly((value) => !value);
-                      setPage(1);
-                    }}
-                    aria-pressed={availableOnly}
-                  >
-                    <CarFront /> {m.availableOnly}
-                  </button>
-                  <button
-                    type="button"
-                    className={latestOnly ? 'active' : ''}
-                    onClick={() => {
-                      setLatestOnly((value) => !value);
-                      setPage(1);
-                    }}
-                    aria-pressed={latestOnly}
-                  >
-                    <Sparkles /> {m.latestOnly}
-                  </button>
-                  <button
-                    type="button"
-                    className={sellerType === 'Private' ? 'active' : ''}
-                    onClick={() => {
-                      setSellerType((value) =>
-                        value === 'Private' ? 'Any' : 'Private',
-                      );
-                      setPage(1);
-                    }}
-                    aria-pressed={sellerType === 'Private'}
-                  >
-                    <User /> {m.privateOnly}
-                  </button>
-                </div>
-                {filtered.length ? (
-                  <div
-                    className={
-                      activeFilters.length ? 'car-grid list-view' : 'car-grid'
-                    }
-                  >
-                    {visibleCars.map((car) => (
-                      <article className="car-card" key={car.id}>
-                        <div className="photo">
-                          <Image
-                            src={car.image}
-                            alt={`${car.make} ${car.model}`}
-                            width={960}
-                            height={600}
-                            unoptimized
-                            loading="lazy"
-                            decoding="async"
-                            sizes="(max-width: 700px) 50vw, (max-width: 1100px) 42vw, 30vw"
-                          />
-                          <button
-                            className="details-hitbox"
-                            aria-label={`${u.details}: ${car.make} ${car.model}`}
-                            onClick={() => openVehicle(car)}
-                          />
-                          <span className="badge">
-                            {mode === 'rent'
-                              ? m.rentalTerms
-                              : localize(car.badge, lang)}
-                          </span>
-                          {car.sample && (
-                            <span className="sample-badge">
-                              {lang === 'fr'
-                                ? 'Annonce exemple'
-                                : lang === 'es'
-                                  ? 'Anuncio de muestra'
-                                  : lang === 'pt'
-                                    ? 'Anúncio de demonstração'
-                                    : 'Sample listing'}
-                            </span>
-                          )}
-                          <button
-                            className={
-                              saved.includes(car.id) ? 'heart on' : 'heart'
-                            }
-                            aria-label={
-                              lang === 'fr'
-                                ? 'Ajouter aux favoris'
-                                : lang === 'es'
-                                  ? 'Guardar vehículo'
-                                  : lang === 'pt'
-                                    ? 'Guardar automóvel'
-                                    : 'Save car'
-                            }
-                            onClick={() =>
-                              setSaved((s) =>
-                                s.includes(car.id)
-                                  ? s.filter((x) => x !== car.id)
-                                  : [...s, car.id],
-                              )
-                            }
-                          >
-                            <Heart
-                              fill={
-                                saved.includes(car.id) ? 'currentColor' : 'none'
-                              }
-                            />
-                          </button>
-                        </div>
-                        <div className="card-body">
-                          <div className="car-title">
-                            <div>
-                              <p>
-                                {car.year} · {localize(car.fuel, lang)} ·{' '}
-                                {car.origin === 'abroad' ? m.abroad : m.local}
-                              </p>
-                              <h3>
-                                {car.make} {car.model}
-                              </h3>
-                            </div>
-                            <h4>
-                              {mode === 'rent'
-                                ? `${money(rentalRate(car), lang, currency, exchangeRates)}/${f.day}`
-                                : money(
-                                    car.price,
-                                    lang,
-                                    currency,
-                                    exchangeRates,
-                                  )}
-                            </h4>
-                          </div>
-                          <div className="meta">
-                            <span>{numberFor(car.km, lang)} km</span>
-                            <span>{localize(car.body, lang)}</span>
-                            <span>
-                              <MapPin /> {carPlace(car, lang)}
-                            </span>
-                            <span>
-                              {Number(car.listedDaysAgo || 0) === 0
-                                ? m.listedToday
-                                : `${car.listedDaysAgo} ${
-                                    car.listedDaysAgo === 1
-                                      ? m.dayAgo
-                                      : m.daysAgo
-                                  }`}
-                            </span>
-                          </div>
-                          <div className="verified">
-                            <Check />{' '}
-                            {mode === 'rent'
-                              ? u.insurance
-                              : car.verified
-                                ? u.inspected
-                                : localize(car.sellerType, lang)}
-                            <span>
-                              {mode === 'rent'
-                                ? u.options
-                                : `${
-                                    car.available === false
-                                      ? m.onDemand
-                                      : car.origin === 'abroad'
-                                        ? m.abroadAvailability
-                                        : m.localAvailability
-                                  } · ${localize(car.transmission, lang)} · ${car.drivetrain}`}
-                            </span>
-                          </div>
-                          {car.origin === 'abroad' && (
-                            <p className="import-note">{m.importNote}</p>
-                          )}
-                          <div className="card-actions">
-                            <button
-                              onClick={() =>
-                                setCompare((s) =>
-                                  s.includes(car.id)
-                                    ? s.filter((x) => x !== car.id)
-                                    : s.length < 3
-                                      ? [...s, car.id]
-                                      : s,
-                                )
-                              }
-                              className={
-                                compare.includes(car.id)
-                                  ? 'compare selected'
-                                  : 'compare'
-                              }
-                            >
-                              <GitCompareArrows />
-                              {compare.includes(car.id) ? u.added : t.compare}
-                            </button>
-                            <button
-                              className={
-                                (mode === 'rent' ? rentalCart : cart).includes(
-                                  car.id,
-                                )
-                                  ? 'view in-cart'
-                                  : 'view'
-                              }
-                              onClick={() =>
-                                mode === 'rent'
-                                  ? setRentalCart((s) =>
-                                      s.includes(car.id) ? s : [...s, car.id],
-                                    )
-                                  : setCart((s) =>
-                                      s.includes(car.id) ? s : [...s, car.id],
-                                    )
-                              }
-                            >
-                              {(mode === 'rent' ? rentalCart : cart).includes(
-                                car.id,
-                              )
-                                ? u.inCart
-                                : mode === 'rent'
-                                  ? u.book
-                                  : u.addCart}
-                              <ShoppingCart />
-                            </button>
-                          </div>
-                          <button
-                            className="card-details"
-                            onClick={() => openVehicle(car)}
-                          >
-                            {f.viewDetails} <ArrowRight />
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="empty">
-                    <CarFront />
-                    <h3>{t.empty}</h3>
-                    <p>{t.emptySub}</p>
-                    <button onClick={reset}>{t.reset}</button>
-                  </div>
-                )}
-                {filtered.length > pageSize && (
-                  <nav className="pagination" aria-label={a.inventoryPages}>
-                    <button
-                      disabled={currentPage === 1}
-                      onClick={() => setPage(Math.max(1, currentPage - 1))}
-                      aria-label={a.previousPage}
-                    >
-                      <ChevronLeft />
-                    </button>
-                    {Array.from(
-                      { length: pageCount },
-                      (_, index) => index + 1,
-                    ).map((number) => (
-                      <button
-                        key={number}
-                        className={currentPage === number ? 'active' : ''}
-                        onClick={() => setPage(number)}
-                        aria-current={
-                          currentPage === number ? 'page' : undefined
-                        }
-                      >
-                        {number}
-                      </button>
-                    ))}
-                    <button
-                      disabled={currentPage === pageCount}
-                      onClick={() =>
-                        setPage(Math.min(pageCount, currentPage + 1))
-                      }
-                      aria-label={a.nextPage}
-                    >
-                      <ChevronRight />
-                    </button>
-                  </nav>
-                )}
-              </div>
+              <StorefrontFilters
+                lang={lang}
+                currency={currency}
+                currencyCode={currencyCode}
+                exchangeRates={exchangeRates}
+                mode={mode}
+                mobileFilters={mobileFilters}
+                onClose={() => setMobileFilters(false)}
+                reset={reset}
+                filterPanelRef={filterPanelRef}
+                filterCloseRef={filterCloseRef}
+                brand={brand}
+                chooseBrand={chooseBrand}
+                modeInventory={modeInventory}
+                directoryBrands={directoryBrands}
+                resultCount={filtered.length}
+                filters={{
+                  origin,
+                  country,
+                  importRegion,
+                  location,
+                  minPrice,
+                  maxPrice,
+                  minYear,
+                  body,
+                  fuel,
+                  engineMax,
+                  sellerType,
+                  maxKm,
+                  transmission,
+                  drivetrain,
+                  color,
+                  doors,
+                  seats,
+                }}
+                onFilterChange={(changes) => {
+                  if (changes.origin !== undefined) setOrigin(changes.origin);
+                  if (changes.country !== undefined)
+                    setCountry(changes.country);
+                  if (changes.importRegion !== undefined)
+                    setImportRegion(changes.importRegion);
+                  if (changes.location !== undefined)
+                    setLocation(changes.location);
+                  if (changes.minPrice !== undefined)
+                    setMinPrice(changes.minPrice);
+                  if (changes.maxPrice !== undefined)
+                    setMaxPrice(changes.maxPrice);
+                  if (changes.minYear !== undefined)
+                    setMinYear(changes.minYear);
+                  if (changes.body !== undefined) setBody(changes.body);
+                  if (changes.fuel !== undefined) setFuel(changes.fuel);
+                  if (changes.engineMax !== undefined)
+                    setEngineMax(changes.engineMax);
+                  if (changes.sellerType !== undefined)
+                    setSellerType(changes.sellerType);
+                  if (changes.maxKm !== undefined) setMaxKm(changes.maxKm);
+                  if (changes.transmission !== undefined)
+                    setTransmission(changes.transmission);
+                  if (changes.drivetrain !== undefined)
+                    setDrivetrain(changes.drivetrain);
+                  if (changes.color !== undefined) setColor(changes.color);
+                  if (changes.doors !== undefined) setDoors(changes.doors);
+                  if (changes.seats !== undefined) setSeats(changes.seats);
+                  setPage(1);
+                }}
+              />
+              <StorefrontResults
+                mode={mode}
+                lang={lang}
+                currency={currency}
+                exchangeRates={exchangeRates}
+                filtered={filtered}
+                activeFilterCount={activeFilters.length}
+                page={page}
+                setPage={setPage}
+                sort={sort}
+                onSortChange={(value) => updateFacet(setSort, value)}
+                filterButtonRef={filterButtonRef}
+                mobileFilters={mobileFilters}
+                onOpenFilters={() => setMobileFilters(true)}
+                verifiedOnly={verifiedOnly}
+                availableOnly={availableOnly}
+                latestOnly={latestOnly}
+                sellerType={sellerType}
+                onToggleVerified={() => {
+                  setVerifiedOnly((value) => !value);
+                  setPage(1);
+                }}
+                onToggleAvailable={() => {
+                  setAvailableOnly((value) => !value);
+                  setPage(1);
+                }}
+                onToggleLatest={() => {
+                  setLatestOnly((value) => !value);
+                  setPage(1);
+                }}
+                onTogglePrivate={() => {
+                  setSellerType((value) =>
+                    value === 'Private' ? 'Any' : 'Private',
+                  );
+                  setPage(1);
+                }}
+                visibleCart={mode === 'rent' ? rentalCart : cart}
+                compare={compare}
+                saved={saved}
+                openVehicle={openVehicle}
+                onSave={(id) =>
+                  setSaved((ids) =>
+                    ids.includes(id)
+                      ? ids.filter((item) => item !== id)
+                      : [...ids, id],
+                  )
+                }
+                onCompare={(id) =>
+                  setCompare((ids) =>
+                    ids.includes(id)
+                      ? ids.filter((item) => item !== id)
+                      : ids.length < 3
+                        ? [...ids, id]
+                        : ids,
+                  )
+                }
+                onAddToCart={(id) => {
+                  const updateCart = mode === 'rent' ? setRentalCart : setCart;
+                  updateCart((ids) => (ids.includes(id) ? ids : [...ids, id]));
+                }}
+                reset={reset}
+              />
             </section>
           )}
         </>
       )}
       {sitePage === 'ebuy' && (
         <Suspense fallback={<LayerLoading label={loadingLabel} />}>
-          <LazyEBuyPanel key={user?.email ?? 'guest'} lang={lang} signedIn={!!user} signIn={() => setPanel('auth')} />
+          <LazyEBuyPanel
+            key={user?.email ?? 'guest'}
+            lang={lang}
+            signedIn={!!user}
+            signIn={() => setPanel('auth')}
+          />
         </Suspense>
       )}
       {sitePage === 'gallery' && (
@@ -2794,7 +1620,7 @@ export default function JFCarsApp({
             <h2>{t.sellCta}</h2>
             <span>{t.sellSub}</span>
           </div>
-          <button onClick={() => user ? setSellOpen(true) : setPanel('auth')}>
+          <button onClick={() => (user ? setSellOpen(true) : setPanel('auth'))}>
             {t.start}
             <ArrowRight />
           </button>
@@ -3003,123 +1829,36 @@ export default function JFCarsApp({
           <span>WhatsApp</span>
         </a>
       )}
-      <footer className="site-footer">
-        <div className="footer-main">
-          <section className="footer-brand">
-            <button
-              className="logo"
-              onClick={() => {
-                setGalleryFocus(false);
-                setHeroVisible(true);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              aria-label="JFcars"
-            >
-              <span>JF</span>cars<i>.</i>
-            </button>
-            <span className="footer-parent">{footerCopy[lang].parentBrand}</span>
-            <p>{footerCopy[lang].summary}</p>
-            <a
-              className="footer-email"
-              href={mailtoHref(JFCARS_EMAILS.primary)}
-              aria-label={`${footerCopy[lang].email}: ${JFCARS_EMAILS.primary}`}
-            >
-              {JFCARS_EMAILS.primary}
-            </a>
-            <div className="footer-markets">
-              <MapPin />
-              <span>{footerCopy[lang].markets}</span>
-            </div>
-          </section>
-          <nav aria-label={footerCopy[lang].explore}>
-            <h2>{footerCopy[lang].explore}</h2>
-            <button onClick={() => headerNavigate('buy')}>
-              {footerCopy[lang].buy}
-            </button>
-            <button onClick={() => headerNavigate('rent')}>
-              {footerCopy[lang].rent}
-            </button>
-            <button onClick={() => headerNavigate('parts')}>
-              {footerCopy[lang].parts}
-            </button>
-            <button onClick={() => informationNavigate('ebuy')}>eBuy</button>
-            <button onClick={galleryNavigate}>
-              {footerCopy[lang].gallery}
-            </button>
-            <button onClick={() => informationNavigate('about')}>
-              {footerCopy[lang].about}
-            </button>
-            <button onClick={() => informationNavigate('contact')}>
-              {footerCopy[lang].contact}
-            </button>
-          </nav>
-          <nav aria-label={footerCopy[lang].accountHelp}>
-            <h2>{footerCopy[lang].accountHelp}</h2>
-            <button onClick={() => setPanel(user ? 'profile' : 'auth')}>
-              {footerCopy[lang].account}
-            </button>
-            <button onClick={() => setPanel('cart')}>
-              {footerCopy[lang].cartRequests}
-            </button>
-            <button onClick={() => setInfoTopic('help')}>
-              {footerCopy[lang].help}
-            </button>
-          </nav>
-          <nav aria-label={footerCopy[lang].legal}>
-            <h2>{footerCopy[lang].legal}</h2>
-            <button onClick={() => setInfoTopic('privacy')}>
-              {footerCopy[lang].privacy}
-            </button>
-            <button onClick={() => setInfoTopic('terms')}>
-              {footerCopy[lang].terms}
-            </button>
-          </nav>
-        </div>
-        <div className="footer-bottom">
-          <div>
-            <p>{footerCopy[lang].notice}</p>
-            <p className="map-attribution">
-              Central Africa map:{' '}
-              <a
-                href="https://commons.wikimedia.org/wiki/File:Africa-countries-central.svg"
-                target="_blank"
-                rel="noreferrer"
-              >
-                ReneeWrites / Wikimedia Commons
-              </a>{' '}
-              ·{' '}
-              <a
-                href="https://creativecommons.org/licenses/by/4.0/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                CC BY 4.0
-              </a>
-            </p>
-          </div>
-          <span>© 2026 JFcars. {footerCopy[lang].copyright}</span>
-        </div>
-      </footer>
+      <StorefrontFooter
+        lang={lang}
+        signedIn={!!user}
+        onTop={() => {
+          setGalleryFocus(false);
+          setHeroVisible(true);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        headerNavigate={headerNavigate}
+        galleryNavigate={galleryNavigate}
+        informationNavigate={informationNavigate}
+        setPanel={setPanel}
+        setInfoTopic={setInfoTopic}
+      />
     </main>
   );
 }
 
-import {
-  HeroVideo,
-  InformationPage,
-  MainGallery,
-} from '@/components/jfcars/media';
+import { InformationPage, MainGallery } from '@/components/jfcars/media';
 import {
   BrandLogo,
-  Filter,
-  FilterSection,
   InfoPanel,
   PartsPanel,
   SellCarPanel,
 } from '@/components/jfcars/marketplace-panels';
 
 const LazyEBuyPanel = lazy(() =>
-  import('@/components/jfcars/operations').then(({ EBuyPanel }) => ({ default: EBuyPanel })),
+  import('@/components/jfcars/ebuy/EBuyPanel').then(({ EBuyPanel }) => ({
+    default: EBuyPanel,
+  })),
 );
 const LazyAccountLayer = lazy(() =>
   import('@/components/jfcars/account').then(({ AccountLayer }) => ({
