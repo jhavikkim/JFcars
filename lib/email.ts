@@ -8,6 +8,7 @@ type EmailEnvironment = {
   JFCARS_FROM_EMAIL?: string;
   JFCARS_REPLY_TO_EMAIL?: string;
   JFCARS_PUBLIC_URL?: string;
+  JFCARS_SALES_EMAIL?: string;
 };
 
 type SendVerificationInput = {
@@ -107,13 +108,37 @@ export async function sendVerificationEmail(
   fetcher: typeof fetch = fetch,
   environment: EmailEnvironment = env as EmailEnvironment,
 ) {
+  return sendTransactionalEmail(input.to, verificationEmailContent(input, environment), fetcher, environment);
+}
+
+export function emailLanguage(value: unknown): EmailLanguage {
+  return value === 'fr' || value === 'es' || value === 'pt' ? value : 'en';
+}
+
+export async function sendPasswordResetEmail(to: string, token: string, lang: EmailLanguage) {
+  const url = new URL('/reset-password', publicSiteUrl());
+  url.hash = new URLSearchParams({ token, lang }).toString();
+  const [subject, instructions] = {
+    en: ['Reset your JFcars password', 'Open this link within 30 minutes. If you didn’t request a password reset, ignore this email.'],
+    fr: ['Réinitialisez votre mot de passe JFcars', 'Ouvrez ce lien dans les 30 minutes. Si vous n’avez rien demandé, ignorez ce message.'],
+    es: ['Restablece tu contraseña de JFcars', 'Abre este enlace en 30 minutos. Si no solicitaste el cambio, ignora este correo.'],
+    pt: ['Redefina a sua palavra-passe JFcars', 'Abra este link em 30 minutos. Se não pediu a alteração, ignore este e-mail.'],
+  }[lang];
+  await sendTransactionalEmail(to, { subject, text: `${instructions}\n\n${url}` });
+}
+
+export async function sendTransactionalEmail(
+  to: string,
+  content: { subject: string; text: string; html?: string },
+  fetcher: typeof fetch = fetch,
+  environment: EmailEnvironment = env as EmailEnvironment,
+) {
   const apiKey = environment.RESEND_API_KEY?.trim();
   const from = environment.JFCARS_FROM_EMAIL?.trim();
   const replyTo =
     environment.JFCARS_REPLY_TO_EMAIL?.trim() || JFCARS_EMAILS.contact;
   if (!apiKey || !from)
     throw new Error('Email delivery is not configured on this server.');
-  const content = verificationEmailContent(input, environment);
   let response: Response;
   try {
     response = await fetcher('https://api.resend.com/emails', {
@@ -122,13 +147,12 @@ export async function sendVerificationEmail(
         authorization: `Bearer ${apiKey}`,
         'content-type': 'application/json',
       },
+      signal: AbortSignal.timeout(5_000),
       body: JSON.stringify({
         from,
         reply_to: replyTo,
-        to: [input.to],
-        subject: content.subject,
-        html: content.html,
-        text: content.text,
+        to: [to],
+        ...content,
       }),
     });
   } catch (error) {
@@ -141,4 +165,18 @@ export async function sendVerificationEmail(
     const detail = (await response.text()).slice(0, 500);
     throw new Error(`Email delivery failed (${response.status}): ${detail}`);
   }
+}
+
+export async function notifyCustomer(to: string, subject: string, text: string) {
+  try {
+    await sendTransactionalEmail(to, { subject, text });
+  } catch {
+    console.error('JFcars transactional notification could not be delivered');
+  }
+}
+
+export async function notifyEBuyTeam(id: string, productName: string) {
+  const to = (env as EmailEnvironment).JFCARS_SALES_EMAIL?.trim() || JFCARS_EMAILS.sales;
+  await notifyCustomer(to, 'New JFcars eBuy request',
+    `${productName}\nRequest: ${id}\nCheck availability and the current price within 24 hours.\n${publicSiteUrl()}`);
 }

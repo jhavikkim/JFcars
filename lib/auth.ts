@@ -147,6 +147,42 @@ export async function createEmailVerificationToken(
   return token;
 }
 
+export async function createPasswordResetToken(db: D1Database, userId: string) {
+  const token = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenHash = await hashOpaqueToken(token);
+  const now = Math.floor(Date.now() / 1000);
+  await db.batch([
+    db.prepare('DELETE FROM password_reset_tokens WHERE expires_at <= ?').bind(now),
+    db.prepare(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+      VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET
+      token_hash = excluded.token_hash, expires_at = excluded.expires_at`)
+      .bind(userId, tokenHash, now + 30 * 60),
+  ]);
+  return token;
+}
+
+export async function resetPassword(db: D1Database, token: string, password: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+  const tokenHash = await hashOpaqueToken(token);
+  const now = Math.floor(Date.now() / 1000);
+  if (!(await db.prepare(accountSql).bind(tokenHash, now).first())) return false;
+  const record = await hashPassword(password);
+  const [updated] = await db.batch([
+    db.prepare(`UPDATE auth_users SET password_hash = ?, password_salt = ?,
+      password_iterations = ?, updated_at = CURRENT_TIMESTAMP WHERE id = (${accountSql})`)
+      .bind(record.hash, record.salt, record.iterations, tokenHash, now),
+    db.prepare(`DELETE FROM auth_sessions WHERE user_id = (${accountSql})`)
+      .bind(tokenHash, now),
+    db.prepare('DELETE FROM password_reset_tokens WHERE token_hash = ?').bind(tokenHash),
+  ]);
+  return updated.meta.changes === 1;
+}
+
+const accountSql = `SELECT t.user_id FROM password_reset_tokens t
+  JOIN auth_users u ON u.id = t.user_id
+  WHERE t.token_hash = ? AND t.expires_at > ?
+    AND u.disabled = 0 AND u.email_verified_at IS NOT NULL`;
+
 function cookies(request: Request) {
   const values = new Map<string, string>();
   for (const segment of (request.headers.get('cookie') || '').split(';')) {
@@ -211,20 +247,24 @@ export async function createAuthSession(
   db: D1Database,
   request: Request,
   userId: string,
+  passwordHash: string,
 ) {
   const token = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = await hashOpaqueToken(token);
   const now = Math.floor(Date.now() / 1000);
-  await db.batch([
+  const [, created] = await db.batch([
     db.prepare(`DELETE FROM auth_sessions WHERE expires_at <= ?`).bind(now),
     db
       .prepare(
         `INSERT INTO auth_sessions (token_hash, user_id, expires_at)
-         VALUES (?, ?, ?)`,
+         SELECT ?, id, ? FROM auth_users WHERE id = ? AND password_hash = ?
+         AND disabled = 0 AND email_verified_at IS NOT NULL`,
       )
-      .bind(tokenHash, userId, now + sessionLifetimeSeconds),
+      .bind(tokenHash, now + sessionLifetimeSeconds, userId, passwordHash),
   ]);
-  return sessionCookie(request, token, sessionLifetimeSeconds);
+  return created.meta.changes
+    ? sessionCookie(request, token, sessionLifetimeSeconds)
+    : null;
 }
 
 export async function destroyAuthSession(db: D1Database, request: Request) {

@@ -60,6 +60,25 @@ test('email verification migration preserves existing accounts', () => {
   db.close();
 });
 
+test('eBuy quote totals include goods and shipping only', () => {
+  const db = authenticatedDatabase();
+  db.exec(migration('0010_certain_green_goblin.sql'));
+  db.exec(`INSERT INTO ebuy_requests
+    (id, user_id, product_name, product_url, description, source_market,
+     source_amount, source_currency, destination, urgency, last_event_id)
+    VALUES ('request', 'existing-user', 'Part', 'https://example.com/part',
+      'Test part', 'Japan', 1000, 'JPY', 'Kinshasa', 'soon', 'event')`);
+  assert.throws(() => db.exec(`UPDATE ebuy_requests
+    SET quote_xaf = 8000, goods_xaf = 5000, shipping_xaf = 1000`), /ebuy_quote_breakdown_check/);
+  assert.throws(() => db.exec(`UPDATE ebuy_requests SET quote_xaf = 6000`),
+    /ebuy_quote_breakdown_check/);
+  db.exec(`UPDATE ebuy_requests SET status = 'quoted',
+    quote_xaf = 6000, goods_xaf = 5000, shipping_xaf = 1000`);
+  assert.equal(db.prepare('SELECT quote_xaf FROM ebuy_requests').get().quote_xaf, 6000);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  db.close();
+});
+
 test('legacy and normalized migrations apply cleanly', () => {
   const db = migratedDatabase();
   const tables = db

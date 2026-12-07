@@ -103,6 +103,54 @@ export const authSessions = sqliteTable(
   ],
 );
 
+export const passwordResetTokens = sqliteTable('password_reset_tokens', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => authUsers.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+}, (table) => [uniqueIndex('password_reset_token_hash_idx').on(table.tokenHash)]);
+
+export const exchangeRateCache = sqliteTable('exchange_rate_cache', {
+  id: integer('id').primaryKey(),
+  snapshot: text('snapshot').notNull(),
+  fetchedAt: integer('fetched_at').notNull(),
+});
+
+export const ebuyRequests = sqliteTable('ebuy_requests', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => authUsers.id),
+  productName: text('product_name').notNull(),
+  productUrl: text('product_url').notNull(),
+  description: text('description').notNull(),
+  sourceMarket: text('source_market').notNull(),
+  sourceAmount: real('source_amount').notNull(),
+  sourceCurrency: text('source_currency').notNull(),
+  destination: text('destination').notNull(),
+  urgency: text('urgency').notNull(),
+  status: text('status').notNull().default('submitted'),
+  quoteXaf: integer('quote_xaf'),
+  goodsXaf: integer('goods_xaf'),
+  shippingXaf: integer('shipping_xaf'),
+  quoteDetails: text('quote_details'),
+  trackingReference: text('tracking_reference'),
+  lastEventId: text('last_event_id').notNull(),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index('ebuy_requests_owner_created_idx').on(table.userId, table.createdAt),
+  check('ebuy_requests_status_check', sql`${table.status} IN ('submitted','unavailable','quoted','approved','declined','purchased','shipped','delivered','cancelled')`),
+  check('ebuy_quote_breakdown_check', sql`${table.quoteXaf} IS NULL OR (${table.goodsXaf} IS NOT NULL AND ${table.goodsXaf} > 0 AND ${table.shippingXaf} IS NOT NULL AND ${table.shippingXaf} >= 0 AND ${table.quoteXaf} = ${table.goodsXaf} + ${table.shippingXaf})`),
+]);
+
+export const ebuyEvents = sqliteTable('ebuy_events', {
+  id: text('id').primaryKey(),
+  requestId: text('request_id').notNull().references(() => ebuyRequests.id, { onDelete: 'cascade' }),
+  status: text('status').notNull(),
+  details: text('details'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [index('ebuy_events_request_idx').on(table.requestId, table.createdAt)]);
+
 export const orders = sqliteTable(
   'orders',
   {
@@ -112,12 +160,14 @@ export const orders = sqliteTable(
     items: text('items').notNull(),
     total: integer('total').notNull(),
     status: text('status').notNull().default('New'),
+    requestKey: text('request_key'),
     createdAt: text('created_at')
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
   },
   (table) => [
     index('orders_user_id_idx').on(table.userId),
+    uniqueIndex('orders_request_key_idx').on(table.userId, table.requestKey),
     index('orders_status_created_idx').on(table.status, table.createdAt),
   ],
 );
@@ -136,6 +186,7 @@ export const partRequests = sqliteTable(
     contactEmail: text('contact_email').notNull().default(''),
     contactPhone: text('contact_phone').notNull().default(''),
     status: text('status').notNull().default('Open'),
+    archivedAt: text('archived_at'),
     createdAt: text('created_at')
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -155,6 +206,7 @@ export const sellerInquiries = sqliteTable(
     customer: text('customer').notNull(),
     phone: text('phone').notNull(),
     message: text('message').notNull().default(''),
+    archivedAt: text('archived_at'),
     createdAt: text('created_at')
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),

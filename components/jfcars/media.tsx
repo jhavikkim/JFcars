@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type PointerEvent,
+  type TouchEvent,
 } from 'react';
 import {
   ArrowRight,
@@ -18,11 +20,15 @@ import {
   Images,
   Mail,
   MapPin,
+  Maximize,
   MessageCircle,
+  Minimize,
   Package,
   Pause,
   Play,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   type Lang,
@@ -55,6 +61,8 @@ function GalleryMediaTile({
     );
   return (
     <Image
+      className="gallery-display-image"
+      draggable={false}
       src={item.image}
       alt={alt}
       width={900}
@@ -744,6 +752,9 @@ export function MainGallery({
             {mosaicItems.map(({ item, index }) => (
               <button
                 key={item.id}
+                onContextMenu={(event) => {
+                  if (item.mediaType !== 'video') event.preventDefault();
+                }}
                 onClick={() => {
                   setViewerItems(visibleItems);
                   setActive(index);
@@ -765,6 +776,9 @@ export function MainGallery({
               <button
                 key={album.reference}
                 className="shipment-cover"
+                onContextMenu={(event) => {
+                  if (album.cover.mediaType !== 'video') event.preventDefault();
+                }}
                 onClick={() => {
                   setViewerItems(album.photos);
                   setActive(0);
@@ -811,6 +825,41 @@ export function MainGallery({
   );
 }
 
+const galleryViewCopy = {
+  en: {
+    options: 'Photo view options',
+    enlarge: 'Full view',
+    details: 'Show details',
+    zoom: 'Zoom in',
+    reset: 'Fit photo',
+    thumbnails: 'Gallery thumbnails',
+  },
+  fr: {
+    options: 'Options d’affichage de la photo',
+    enlarge: 'Agrandir',
+    details: 'Afficher les détails',
+    zoom: 'Zoom avant',
+    reset: 'Ajuster la photo',
+    thumbnails: 'Miniatures de la galerie',
+  },
+  es: {
+    options: 'Opciones de visualización de la foto',
+    enlarge: 'Ampliar vista',
+    details: 'Mostrar detalles',
+    zoom: 'Acercar',
+    reset: 'Ajustar foto',
+    thumbnails: 'Miniaturas de la galería',
+  },
+  pt: {
+    options: 'Opções de visualização da fotografia',
+    enlarge: 'Ampliar vista',
+    details: 'Mostrar detalhes',
+    zoom: 'Aproximar',
+    reset: 'Ajustar fotografia',
+    thumbnails: 'Miniaturas da galeria',
+  },
+};
+
 export function GalleryViewer({
   lang,
   items,
@@ -825,6 +874,22 @@ export function GalleryViewer({
   close: () => void;
 }) {
   const labels = galleryCopy[lang];
+  const viewLabels = galleryViewCopy[lang];
+  const [showOptions, setShowOptions] = useState(false);
+  const [fullView, setFullView] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const thumbnailStrip = useRef<HTMLElement>(null);
+  const selectedThumbnail = useRef<HTMLButtonElement>(null);
+  const thumbnailDrag = useRef<{
+    pointer: number;
+    x: number;
+    left: number;
+    moved: boolean;
+  } | null>(null);
+  const stripDragged = useRef(false);
+  const mediaStage = useRef<HTMLDivElement>(null);
+  const touchStart = useRef<{ x: number; y: number; id: number } | null>(null);
+  const lastSwipe = useRef(-Infinity);
   const item = items[active] || items[0];
   const caption = (entry: GalleryItem) =>
     entry.captions[lang] || entry.captions.en || labels.untitled;
@@ -843,16 +908,116 @@ export function GalleryViewer({
           timeZone: 'UTC',
         }).format(new Date(`${value}T12:00:00Z`))
       : '';
-  const move = (direction: number) =>
-    setActive((active + direction + items.length) % items.length);
-  const thumbnailStart = Math.min(
-    Math.max(active - 3, 0),
-    Math.max(items.length - 7, 0),
-  );
-  const thumbnailItems = items
-    .slice(thumbnailStart, thumbnailStart + 7)
-    .map((entry, offset) => ({ entry, index: thumbnailStart + offset }));
-  useDialog(close);
+  const isPhoto = item.mediaType !== 'video';
+  const hasDetails = !fullView || !isPhoto;
+  const choose = (index: number) => {
+    setZoomed(false);
+    if (items[index].mediaType === 'video') {
+      setShowOptions(false);
+      setFullView(false);
+    }
+    setActive(index);
+  };
+  const move = (direction: number) => {
+    if (items.length > 1)
+      choose((active + direction + items.length) % items.length);
+  };
+  useDialog(() => {
+    if (zoomed) setZoomed(false);
+    else if (fullView) setFullView(false);
+    else if (showOptions) setShowOptions(false);
+    else close();
+  });
+  useEffect(() => {
+    const strip = thumbnailStrip.current;
+    const selected = selectedThumbnail.current;
+    if (!strip || !selected) return;
+    const stripBounds = strip.getBoundingClientRect();
+    const selectedBounds = selected.getBoundingClientRect();
+    if (
+      selectedBounds.left >= stripBounds.left &&
+      selectedBounds.right <= stripBounds.right
+    )
+      return;
+    strip.scrollTo({
+      left:
+        strip.scrollLeft +
+        selectedBounds.left -
+        stripBounds.left -
+        (strip.clientWidth - selectedBounds.width) / 2,
+      behavior: 'instant',
+    });
+  }, [active]);
+  useEffect(() => {
+    const stage = mediaStage.current;
+    if (!stage) return;
+    stage.scrollTo({
+      left: zoomed ? (stage.scrollWidth - stage.clientWidth) / 2 : 0,
+      top: zoomed ? (stage.scrollHeight - stage.clientHeight) / 2 : 0,
+      behavior: 'instant',
+    });
+  }, [zoomed, active, fullView]);
+
+  function startSwipe(event: TouchEvent<HTMLElement>) {
+    touchStart.current = null;
+    if (
+      zoomed ||
+      event.touches.length !== 1 ||
+      (event.target instanceof Element && event.target.closest('video'))
+    )
+      return;
+    const touch = event.touches[0];
+    lastSwipe.current = -Infinity;
+    touchStart.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      id: touch.identifier,
+    };
+  }
+
+  function endSwipe(event: TouchEvent<HTMLElement>) {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || event.touches.length || items.length < 2) return;
+    const end = Array.from(event.changedTouches).find(
+      (touch) => touch.identifier === start.id,
+    );
+    if (!end) return;
+    const dx = end.clientX - start.x;
+    const dy = end.clientY - start.y;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    lastSwipe.current = performance.now();
+    move(dx < 0 ? 1 : -1);
+  }
+
+  function startThumbnailDrag(event: PointerEvent<HTMLElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    stripDragged.current = false;
+    thumbnailDrag.current = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      left: event.currentTarget.scrollLeft,
+      moved: false,
+    };
+  }
+
+  function moveThumbnailDrag(event: PointerEvent<HTMLElement>) {
+    const drag = thumbnailDrag.current;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    if (!drag.moved) {
+      if (Math.abs(dx) < 8) return;
+      drag.moved = true;
+      stripDragged.current = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    event.currentTarget.scrollLeft = drag.left - dx;
+  }
+
+  function endThumbnailDrag(event: PointerEvent<HTMLElement>) {
+    if (thumbnailDrag.current?.pointer === event.pointerId)
+      thumbnailDrag.current = null;
+  }
   return (
     <div
       className="layer gallery-viewer-layer"
@@ -861,8 +1026,22 @@ export function GalleryViewer({
     >
       <dialog
         open
-        className="photo-viewer site-photo-viewer"
+        className={`photo-viewer site-photo-viewer${hasDetails ? '' : ' gallery-full-view'}`}
         aria-label={labels.nav}
+        onKeyDown={(event) => {
+          if (
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            zoomed ||
+            (event.target instanceof Element && event.target.closest('video'))
+          )
+            return;
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            move(event.key === 'ArrowLeft' ? -1 : 1);
+          }
+        }}
       >
         <button
           className="viewer-close"
@@ -879,29 +1058,86 @@ export function GalleryViewer({
         >
           <ChevronLeft />
         </button>
-        <figure aria-live="polite">
-          {item.mediaType === 'video' ? (
-            <video
-              key={item.id}
-              src={item.image}
-              aria-label={caption(item)}
-              controls
-              muted
-              playsInline
-              preload="none"
-            />
-          ) : (
-            <Image
-              src={item.image}
-              alt={caption(item)}
-              width={1536}
-              height={1024}
-              unoptimized
-              loading="eager"
-              decoding="async"
-              sizes="(max-width: 760px) 100vw, 82vw"
-            />
+        <figure
+          onTouchStart={startSwipe}
+          onTouchEnd={endSwipe}
+          onTouchCancel={() => {
+            touchStart.current = null;
+          }}
+        >
+          <div
+            className={`gallery-viewer-stage${zoomed ? ' is-zoomed' : ''}`}
+            ref={mediaStage}
+          >
+            {!isPhoto ? (
+              <video
+                key={item.id}
+                src={item.image}
+                aria-label={caption(item)}
+                controls
+                muted
+                playsInline
+                preload="none"
+              />
+            ) : (
+              <button
+                type="button"
+                className="gallery-viewer-photo"
+                aria-label={`${viewLabels.options}: ${caption(item)}`}
+                aria-expanded={showOptions}
+                onContextMenu={(event) => event.preventDefault()}
+                onClick={() => {
+                  if (performance.now() - lastSwipe.current < 400) return;
+                  setShowOptions((open) => !open);
+                }}
+              >
+                <Image
+                  className="gallery-display-image"
+                  src={item.image}
+                  alt={caption(item)}
+                  width={1536}
+                  height={1024}
+                  unoptimized
+                  loading="eager"
+                  decoding="async"
+                  draggable={false}
+                  sizes="(max-width: 760px) 100vw, 82vw"
+                />
+              </button>
+            )}
+          </div>
+          {isPhoto && showOptions && (
+            <nav
+              className="gallery-viewer-options"
+              aria-label={viewLabels.options}
+            >
+              <button
+                type="button"
+                onClick={() => setFullView((value) => !value)}
+              >
+                {fullView ? (
+                  <Minimize aria-hidden="true" />
+                ) : (
+                  <Maximize aria-hidden="true" />
+                )}
+                {fullView ? viewLabels.details : viewLabels.enlarge}
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomed((value) => !value)}
+              >
+                {zoomed ? (
+                  <ZoomOut aria-hidden="true" />
+                ) : (
+                  <ZoomIn aria-hidden="true" />
+                )}
+                {zoomed ? viewLabels.reset : viewLabels.zoom}
+              </button>
+            </nav>
           )}
+          <span className="sr-only" aria-live="polite">
+            {active + 1} / {items.length} · {caption(item)}
+          </span>
           <figcaption>
             <span className="viewer-copy">
               <small className={`gallery-status status-${item.status}`}>
@@ -955,13 +1191,35 @@ export function GalleryViewer({
         >
           <ChevronRight />
         </button>
-        <div>
-          {thumbnailItems.map(({ entry, index }) => (
+        <section
+          className="gallery-viewer-thumbnails"
+          ref={thumbnailStrip}
+          aria-label={viewLabels.thumbnails}
+          onPointerDown={startThumbnailDrag}
+          onPointerMove={moveThumbnailDrag}
+          onPointerUp={endThumbnailDrag}
+          onPointerCancel={endThumbnailDrag}
+          onPointerLeave={endThumbnailDrag}
+          onLostPointerCapture={endThumbnailDrag}
+          onClickCapture={(event) => {
+            if (stripDragged.current && event.detail > 0) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+            stripDragged.current = false;
+          }}
+        >
+          {items.map((entry, index) => (
             <button
               key={entry.id}
+              ref={active === index ? selectedThumbnail : undefined}
               className={active === index ? 'active' : ''}
-              onClick={() => setActive(index)}
-              aria-label={caption(entry)}
+              onClick={() => choose(index)}
+              onContextMenu={(event) => {
+                if (entry.mediaType !== 'video') event.preventDefault();
+              }}
+              aria-label={`${index + 1} / ${items.length}: ${caption(entry)}`}
+              aria-current={active === index ? 'true' : undefined}
             >
               {entry.mediaType === 'video' ? (
                 <span className="gallery-video-thumbnail" aria-hidden="true">
@@ -969,6 +1227,8 @@ export function GalleryViewer({
                 </span>
               ) : (
                 <Image
+                  className="gallery-display-image"
+                  draggable={false}
                   src={entry.image}
                   alt=""
                   width={240}
@@ -981,7 +1241,7 @@ export function GalleryViewer({
               )}
             </button>
           ))}
-        </div>
+        </section>
       </dialog>
     </div>
   );

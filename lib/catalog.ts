@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers';
 import { ensureNormalizedData, readVehicles } from '@/lib/marketplace-store';
 
 export type ServerCatalogCar = {
@@ -16,5 +17,10 @@ export type ServerCatalogCar = {
 
 export async function loadServerCatalog(db: D1Database) {
   await ensureNormalizedData(db);
-  return readVehicles(db, true);
+  const vehicles = await readVehicles(db, true);
+  return showSampleListings() ? vehicles : vehicles.filter((vehicle) => !vehicle.sample);
+}
+
+export function showSampleListings() {
+  return (env as { JFCARS_SHOW_SAMPLE_LISTINGS?: string }).JFCARS_SHOW_SAMPLE_LISTINGS === 'true';
 }

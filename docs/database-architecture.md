@@ -254,11 +254,16 @@ only their URLs and metadata. Current upload ceilings are 20 MiB for images and
 - Storefront WhatsApp, hero media, translations, and theme colours are stored
   in dedicated settings tables and are managed through Admin.
 
-## eBuy readiness (planned, not implemented)
+## eBuy request workflow
 
-The current schema does not yet persist eBuy requests. Its implementation
-should add normalized `ebuy_requests`, `ebuy_items`, `ebuy_quotes`,
-`ebuy_quote_lines`, `ebuy_status_events`, `ebuy_messages`, and
-`ebuy_attachments` tables, then connect approved purchases to shipment/gallery
-records. This separation keeps customer-supplied source prices distinct from
-verified quotations and final landed costs.
+Each `ebuy_requests` record tracks one product link, the customer's listed
+price and currency, source market, delivery destination and urgency. Staff
+receive a notification to check availability and current pricing within 24
+hours and can mark the product unavailable or issue a quote. A quote stores
+goods and shipping in XAF. The total equals those two amounts and excludes
+customs charges, which the customer pays.
+
+Customers acknowledge customs responsibility before approving a quote. Staff
+record purchase, shipment, tracking reference and delivery. Each change
+appends to `ebuy_events`. Updates check the most recent event so a customer
+cannot approve a quote that has since changed.

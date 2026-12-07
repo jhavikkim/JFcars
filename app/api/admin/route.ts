@@ -1,4 +1,7 @@
-import { ensureDatabase, isAdminRequest, json } from '@/lib/site-db';
+import { env } from 'cloudflare:workers';
+import { ensureDatabase, isAdminRequest, json, requestUser, sameOrigin } from '@/lib/site-db';
+import { isConfiguredAdminEmail } from '@/lib/auth';
+import { notifyCustomer, publicSiteUrl } from '@/lib/email';
 import {
   acceptSellRequest,
   ensureNormalizedData,
@@ -16,6 +19,21 @@ export async function GET(request: Request) {
   try {
     const db = await ensureDatabase();
     await ensureNormalizedData(db);
+    const view = new URL(request.url).searchParams.get('view');
+    if (view === 'accounts') {
+      const result = await db.prepare(`SELECT id, name, email, role, disabled,
+        email_verified_at FROM auth_users ORDER BY email LIMIT 100`).all();
+      return json({ accounts: result.results });
+    }
+    if (view === 'archive') {
+      const result = await db.prepare(`SELECT id, part AS title, archived_at, 'part' AS kind
+        FROM part_requests WHERE archived_at IS NOT NULL
+        UNION ALL
+        SELECT id, customer AS title, archived_at, 'inquiry' AS kind
+        FROM seller_inquiries WHERE archived_at IS NOT NULL
+        ORDER BY archived_at DESC LIMIT 100`).all();
+      return json({ archive: result.results });
+    }
     return json({ orders: await readOrders(db) });
   } catch {
     return json({ error: 'Admin service unavailable' }, { status: 503 });
@@ -23,7 +41,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminRequest(request)))
+  if (!sameOrigin(request)) return json({ error: 'Request origin is not allowed' }, { status: 403 });
+  const actor = await requestUser(request);
+  if (actor?.role !== 'admin')
     return json({ error: 'Admin authorization required' }, { status: 403 });
   const parsed = await readJsonObject(request, 20_000);
   if (!parsed.ok)
@@ -41,13 +61,39 @@ export async function POST(request: Request) {
   try {
     const db = await ensureDatabase();
     await ensureNormalizedData(db);
+    if (action === 'account-update') {
+      const role = body.role;
+      const disabled = body.disabled;
+      if ((role !== 'user' && role !== 'admin') || typeof disabled !== 'boolean')
+        return json({ error: 'Invalid account change.' }, { status: 400 });
+      const account = await db.prepare('SELECT email FROM auth_users WHERE id = ?')
+        .bind(id).first<{ email: string }>();
+      if (!account) return json({ error: 'Account not found.' }, { status: 404 });
+      const admins = (env as { JFCARS_ADMIN_EMAILS?: string }).JFCARS_ADMIN_EMAILS;
+      if (id === actor.id || isConfiguredAdminEmail(account.email, admins))
+        return json({ error: 'Your own account and server-managed administrators cannot be edited here.' }, { status: 409 });
+      const [result] = await db.batch([
+        db.prepare(`UPDATE auth_users SET role = ?, disabled = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND (? = 'user' OR email_verified_at IS NOT NULL)
+          AND EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND role = 'admin'
+            AND disabled = 0 AND email_verified_at IS NOT NULL)`)
+          .bind(role, disabled ? 1 : 0, id, role, actor.id),
+        db.prepare(`DELETE FROM auth_sessions WHERE user_id = ? AND
+          EXISTS (SELECT 1 FROM auth_users WHERE id = ? AND disabled = 1)`).bind(id, id),
+      ]);
+      if (!result.meta.changes)
+        return json({ error: 'Only verified accounts can be promoted.' }, { status: 409 });
+      return json({ ok: true });
+    }
     if (action === 'order-status') {
       if (!['New', 'Contacted', 'Complete', 'Cancelled'].includes(status))
         return json({ error: 'Invalid order update' }, { status: 400 });
-      await db
-        .prepare(`UPDATE orders SET status = ? WHERE id = ?`)
-        .bind(status, id)
-        .run();
+      const changed = await db
+        .prepare(`UPDATE orders SET status = ? WHERE id = ? AND status <> ? RETURNING email`)
+        .bind(status, id, status).first<{ email: string }>();
+      if (changed)
+        await notifyCustomer(changed.email, 'JFcars request update',
+          `Request ${id}\nStatus: ${status}\nOpen your account for details: ${publicSiteUrl()}`);
       return json({ ok: true });
     }
     if (action === 'part-status') {
@@ -59,15 +105,13 @@ export async function POST(request: Request) {
         .run();
       return json({ ok: true });
     }
-    if (action === 'part-archive') {
-      await db.prepare(`DELETE FROM part_requests WHERE id = ?`).bind(id).run();
-      return json({ ok: true });
-    }
-    if (action === 'inquiry-archive') {
-      await db
-        .prepare(`DELETE FROM seller_inquiries WHERE id = ?`)
-        .bind(id)
-        .run();
+    if (action === 'part-archive' || action === 'inquiry-archive' ||
+        action === 'part-restore' || action === 'inquiry-restore') {
+      const table = action.startsWith('part-') ? 'part_requests' : 'seller_inquiries';
+      const value = action.endsWith('-restore') ? 'NULL' : 'CURRENT_TIMESTAMP';
+      const result = await db.prepare(`UPDATE ${table} SET archived_at = ${value} WHERE id = ?`)
+        .bind(id).run();
+      if (!result.meta.changes) return json({ error: 'Record not found.' }, { status: 404 });
       return json({ ok: true });
     }
     if (action === 'sell-reject') {

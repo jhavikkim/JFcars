@@ -75,6 +75,11 @@ JFCARS_ADMIN_EMAILS=admin@justandfun.com
 Rebuild the container, verify the account's email address, then sign out and
 sign in again. A verified allowlisted account is promoted during sign-in. More
 than one address can be supplied as a comma-separated list.
+Existing administrators can manage other accounts under **Admin → User
+accounts**. To revoke an allowlisted administrator, remove the address from
+the server list, recreate the web container, and have another administrator
+change the account role. Use **Admin → Archive** to restore archived parts
+requests and seller inquiries.
 
 The equivalent one-time database command remains available when needed:
 
@@ -86,6 +91,40 @@ docker compose exec web npm exec -- wrangler d1 execute site-creator-d1 \
 
 Replace `owner@example.com` with the normalized owner email. There is no public
 administrator switch or development administrator shortcut.
+
+## Production checks and recovery
+
+Set the international business number in **Admin → Site content** or
+`JFCARS_WHATSAPP_NUMBER`. Public listings exclude samples by default. Add
+verified inventory in Admin before launching the storefront.
+
+Monitor `/api/health` for HTTP 200. This endpoint verifies the application can
+open its database and read the current schema. Monitor `/api/exchange-rates`
+separately for fresh reference rates. The app retains the last successful
+snapshot during a provider outage and labels fallback prices as estimates.
+
+Run the backup command from the server checkout during a maintenance window.
+It briefly pauses the service and saves the Docker volume's D1 and R2 state:
+
+```bash
+bash scripts/backup-jfcars.sh /var/backups/jfcars/jfcars-2026-12-07.tar.gz
+```
+
+Create the backup directory first with restricted permissions. Store a copy
+off-host and back up the server configuration and secrets separately. To test
+a restore, use a clean checkout and a new, unused Compose project name.
+Build the web image, restore a trusted archive into its new volume, and start
+on an unused loopback port:
+
+```bash
+docker compose -p jfcars-restore build web
+docker compose -p jfcars-restore run --rm -T --no-deps --entrypoint tar web -C /app/.wrangler -xzf - < /var/backups/jfcars/jfcars-2026-12-07.tar.gz
+JFCARS_PORT=3011 docker compose -p jfcars-restore up -d
+curl -fsS http://127.0.0.1:3011/api/health
+```
+
+Verify inventory, staff access and uploaded images in the restored instance
+before directing traffic there. Backups contain customer records and sessions.
 
 ## Development
 
@@ -110,7 +149,7 @@ npm run db:generate
 Never edit an already-deployed migration. Add a new one instead.
 
 The database diagram, table ownership, constraints, runtime bindings, and
-planned eBuy persistence boundary are documented in
+eBuy workflow are documented in
 [`docs/database-architecture.md`](docs/database-architecture.md).
 
 ## Frontend structure

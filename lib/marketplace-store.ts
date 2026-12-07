@@ -1447,6 +1447,7 @@ export async function createOrder(
     email: string;
     items: OrderItem[];
     total: number;
+    requestKey?: string;
   },
 ) {
   const items = normalizeOrderItems(input.items);
@@ -1455,8 +1456,8 @@ export async function createOrder(
   await db.batch([
     db
       .prepare(
-        `INSERT INTO orders (id, user_id, email, items, total, status)
-       VALUES (?, ?, ?, ?, ?, 'New')`,
+        `INSERT INTO orders (id, user_id, email, items, total, status, request_key)
+       VALUES (?, ?, ?, ?, ?, 'New', ?)`,
       )
       .bind(
         input.id,
@@ -1464,6 +1465,7 @@ export async function createOrder(
         input.email,
         JSON.stringify(items),
         input.total,
+        input.requestKey ?? null,
       ),
     orderItemsInsertStatement(db, input.id, items),
   ]);
@@ -1493,7 +1495,7 @@ export async function readSellRequests(db: D1Database) {
   const [details, media] = await Promise.all([
     db
       .prepare(
-        `SELECT r.id, r.status, r.created_at, d.vehicle_id, d.make, d.model,
+        `SELECT r.id, r.status, r.created_at, u.email AS seller_email, d.vehicle_id, d.make, d.model,
                 d.year, d.price, d.mileage_km, d.fuel, d.body, d.origin,
                 d.country, d.city, d.import_region, d.engine_litres,
                 d.seller_type, d.color, d.transmission, d.drivetrain,
@@ -1501,6 +1503,7 @@ export async function readSellRequests(db: D1Database) {
                 d.hidden, d.sample, d.listed_days_ago
          FROM sell_requests r
          JOIN sell_request_details d ON d.request_id = r.id
+         LEFT JOIN auth_users u ON u.id = r.user_id
          ORDER BY r.created_at DESC LIMIT 1000`,
       )
       .all<Record<string, string | number | null>>(),
@@ -1524,6 +1527,7 @@ export async function readSellRequests(db: D1Database) {
       id: String(row.id),
       status: String(row.status) as SellRequest['status'],
       createdAt: String(row.created_at),
+      ...(row.seller_email ? { sellerEmail: String(row.seller_email) } : {}),
       car: {
         id: Number(row.vehicle_id),
         make: String(row.make),

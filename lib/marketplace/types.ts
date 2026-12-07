@@ -75,6 +75,7 @@ export type SellRequest = {
   car: Car;
   status: 'Pending' | 'Accepted' | 'Rejected';
   createdAt?: string;
+  sellerEmail?: string;
 };
 
 export type GalleryItem = GalleryItemRecord;

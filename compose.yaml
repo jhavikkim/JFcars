@@ -20,6 +20,8 @@ services:
       JFCARS_SALES_EMAIL: ${JFCARS_SALES_EMAIL:-sales@justandfun.com}
       JFCARS_ADMIN_EMAIL: ${JFCARS_ADMIN_EMAIL:-jfcars@justandfun.com}
       JFCARS_ADMIN_EMAILS: ${JFCARS_ADMIN_EMAILS:-}
+      JFCARS_WHATSAPP_NUMBER: ${JFCARS_WHATSAPP_NUMBER:-}
+      JFCARS_SHOW_SAMPLE_LISTINGS: ${JFCARS_SHOW_SAMPLE_LISTINGS:-false}
       JFCARS_INFO_EMAIL: ${JFCARS_INFO_EMAIL:-infos@justandfun.com}
       JFCARS_PUBLIC_URL: ${JFCARS_PUBLIC_URL:-https://jfcars.4rbl.com}
     volumes:
@@ -30,7 +32,7 @@ services:
           'CMD',
           'node',
           '-e',
-          "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 5s

@@ -1,15 +1,17 @@
 import {
   createAuthSession,
   createEmailVerificationToken,
+  createPasswordResetToken,
   destroyAuthSession,
   hashPassword,
   isConfiguredAdminEmail,
   normalizeAuthEmail,
+  resetPassword,
   verifyPassword,
 } from '@/lib/auth';
 import { env } from 'cloudflare:workers';
-import { sendVerificationEmail, type EmailLanguage } from '@/lib/email';
-import { ensureDatabase, json } from '@/lib/site-db';
+import { emailLanguage, sendPasswordResetEmail, sendVerificationEmail, type EmailLanguage } from '@/lib/email';
+import { ensureDatabase, json, sameOrigin } from '@/lib/site-db';
 import { readJsonObject } from '@/lib/request-body';
 
 export const dynamic = 'force-dynamic';
@@ -76,22 +78,6 @@ async function rateLimited(
   return Number(row?.count || 0) > limit;
 }
 
-function sameOrigin(request: Request) {
-  const fetchSite = request.headers.get('sec-fetch-site');
-  if (fetchSite === 'cross-site') return false;
-  const origin = request.headers.get('origin');
-  if (!origin) return true;
-  try {
-    const expectedHost =
-      request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
-      request.headers.get('host') ||
-      new URL(request.url).host;
-    return new URL(origin).host === expectedHost;
-  } catch {
-    return false;
-  }
-}
-
 export async function POST(request: Request) {
   if (!sameOrigin(request))
     return json({ error: 'Request origin is not allowed' }, { status: 403 });
@@ -109,6 +95,39 @@ export async function POST(request: Request) {
         { ok: true },
         { headers: { 'set-cookie': cookie }, status: 200 },
       );
+    }
+
+    if (action === 'request-password-reset') {
+      const email = normalizeAuthEmail(body.email);
+      if (!email) return json({ error: 'Enter a valid email.' }, { status: 400 });
+      if (
+        !(await rateLimited(db, request, action, 'all', 15)) &&
+        !(await rateLimited(db, request, action, email, 3))
+      ) {
+        const account = await db.prepare(`SELECT id FROM auth_users
+          WHERE email = ? AND disabled = 0 AND email_verified_at IS NOT NULL`)
+          .bind(email).first<{ id: string }>();
+        if (account) {
+          try {
+            const token = await createPasswordResetToken(db, account.id);
+            await sendPasswordResetEmail(email, token, emailLanguage(body.language));
+          } catch {
+            console.error('JFcars password reset email could not be delivered');
+          }
+        }
+      }
+      return json({ ok: true });
+    }
+
+    if (action === 'reset-password') {
+      const password = typeof body.password === 'string' ? body.password : '';
+      const token = typeof body.token === 'string' ? body.token : '';
+      if (await rateLimited(db, request, action, 'all', 20))
+        return json({ error: 'Too many attempts.' }, { status: 429 });
+      if (password.length < 10 || password.length > 128 || !(await resetPassword(db, token, password)))
+        return json({ error: 'Invalid or expired reset link.' }, { status: 400 });
+      const cookie = await destroyAuthSession(db, request);
+      return json({ ok: true }, { headers: { 'set-cookie': cookie } });
     }
 
     if (
@@ -259,28 +278,28 @@ export async function POST(request: Request) {
     }
     if (action === 'resend-verification')
       return json({ ok: true, alreadyVerified: true }, { status: 200 });
-    const effectiveRole =
-      user.role === 'admin' ||
-      isConfiguredAdminEmail(
+    const configuredAdmin = isConfiguredAdminEmail(
         user.email,
         (env as AuthEnvironment).JFCARS_ADMIN_EMAILS,
-      )
-        ? 'admin'
-        : 'user';
-    await db
+      );
+    const updated = await db
       .prepare(
         `UPDATE auth_users
-         SET role = ?, last_login_at = CURRENT_TIMESTAMP,
+         SET role = CASE WHEN ? THEN 'admin' ELSE role END,
+             last_login_at = CURRENT_TIMESTAMP,
              updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?`,
+         WHERE id = ? AND disabled = 0 AND password_hash = ?
+         RETURNING role`,
       )
-      .bind(effectiveRole, user.id)
-      .run();
-    const cookie = await createAuthSession(db, request, user.id);
+      .bind(configuredAdmin ? 1 : 0, user.id, user.password_hash)
+      .first<{ role: 'user' | 'admin' }>();
+    if (!updated) return json({ error: 'Sign in again.' }, { status: 401 });
+    const cookie = await createAuthSession(db, request, user.id, user.password_hash);
+    if (!cookie) return json({ error: 'Sign in again.' }, { status: 401 });
     return json(
       {
         ok: true,
-        user: { name: user.name, email: user.email, role: effectiveRole },
+        user: { name: user.name, email: user.email, role: updated.role },
       },
       { headers: { 'set-cookie': cookie }, status: 200 },
     );

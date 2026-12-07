@@ -35,7 +35,7 @@ export type {
   StorefrontLocaleContent,
   UserAccount,
 } from '@/lib/marketplace/types';
-export const VEHICLE_SELLING_ENABLED = false;
+export const VEHICLE_SELLING_ENABLED = true;
 export const copy = {
   en: {
     buy: 'Buy',

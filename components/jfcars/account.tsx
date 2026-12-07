@@ -47,6 +47,7 @@ import {
   ui,
   marketCopy,
   flowCopy,
+  footerCopy,
   profileCopy,
 } from '@/components/jfcars/config';
 import { JFCARS_EMAILS } from '@/lib/brand';
@@ -112,8 +113,10 @@ export function AccountLayer({
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   const [verificationPending, setVerificationPending] = useState(false);
+  const [recovery, setRecovery] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const authFormRef = useRef<HTMLFormElement>(null);
+  const checkoutAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const f = flowCopy[lang];
   const u = ui[lang];
   const p = profileCopy[lang];
@@ -224,6 +227,31 @@ export function AccountLayer({
   ];
   const submitAuth = async (event: React.SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (recovery) {
+      const data = new FormData(event.currentTarget);
+      setAuthBusy(true);
+      setAuthError('');
+      setAuthNotice('');
+      try {
+        const response = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'request-password-reset', email: data.get('authEmail'), language: lang }),
+        });
+        if (!response.ok) throw new Error('Recovery request failed');
+        setAuthNotice({
+          en: 'If this address belongs to a verified account, check its inbox for a reset link.',
+          fr: 'Si cette adresse correspond à un compte vérifié, consultez votre boîte mail.',
+          es: 'Si esta dirección pertenece a una cuenta verificada, revisa tu bandeja de entrada.',
+          pt: 'Se este endereço pertencer a uma conta verificada, consulte a sua caixa de entrada.',
+        }[lang]);
+      } catch {
+        setAuthError(authText.genericError);
+      } finally {
+        setAuthBusy(false);
+      }
+      return;
+    }
     const data = new FormData(event.currentTarget);
     setAuthBusy(true);
     setAuthError('');
@@ -388,25 +416,37 @@ export function AccountLayer({
     }
     setCheckoutBusy(true);
     setNotice('');
+    const requestData = {
+      items: picked.map(({ car, kind }) => ({ carId: car.id, kind })),
+      rentalDetails: hasRentals
+        ? { startDate: rentalStart, endDate: rentalEnd, termsAccepted: rentalConsent }
+        : undefined,
+    };
+    const fingerprint = JSON.stringify(requestData);
+    if (checkoutAttempt.current?.fingerprint !== fingerprint)
+      checkoutAttempt.current = { fingerprint, key: crypto.randomUUID() };
     try {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          items: picked.map(({ car, kind }) => ({
-            carId: car.id,
-            kind,
-          })),
-          rentalDetails: hasRentals
-            ? {
-                startDate: rentalStart,
-                endDate: rentalEnd,
-                termsAccepted: rentalConsent,
-              }
-            : undefined,
-        }),
+        body: JSON.stringify({ ...requestData, language: lang, requestKey: checkoutAttempt.current.key }),
       });
-      if (!response.ok) throw new Error('Order request failed');
+      if (!response.ok) {
+        const failure = await response.json() as { code?: string; unavailable?: number[] };
+        if (failure.code === 'too_many_items') {
+          setNotice({ en: 'Submit up to 20 items per request.', fr: 'Envoyez jusqu’à 20 articles par demande.', es: 'Envía hasta 20 artículos por solicitud.', pt: 'Envie até 20 artigos por pedido.' }[lang]);
+          return;
+        }
+        const unavailable = failure.unavailable?.flatMap((index) => {
+          const car = picked[index]?.car;
+          return car ? [`${car.make} ${car.model}`] : [];
+        });
+        if (unavailable?.length) {
+          setNotice(`${{ en: 'Remove unavailable listings and try again', fr: 'Retirez les annonces indisponibles et réessayez', es: 'Quita los anuncios no disponibles e inténtalo de nuevo', pt: 'Retire os anúncios indisponíveis e tente novamente' }[lang]}. ${unavailable.join(', ')}`);
+          return;
+        }
+        throw new Error('Order request failed');
+      }
       const result = (await response.json()) as {
         orderId: string;
         items: OrderItem[];
@@ -421,7 +461,7 @@ export function AccountLayer({
           status: 'New',
           createdAt: new Date().toISOString(),
         },
-        ...orders,
+        ...orders.filter((order) => order.id !== result.orderId),
       ]);
       setCart([]);
       setRentalCart([]);
@@ -476,6 +516,7 @@ export function AccountLayer({
                   setAuthNotice('');
                   setVerificationPending(false);
                   setPasswordVisible(false);
+                  setRecovery(false);
                   setAuthMode('signin');
                 }}
               >
@@ -488,6 +529,7 @@ export function AccountLayer({
                   setAuthNotice('');
                   setVerificationPending(false);
                   setPasswordVisible(false);
+                  setRecovery(false);
                   setAuthMode('signup');
                 }}
               >
@@ -508,7 +550,7 @@ export function AccountLayer({
               </output>
             )}
             <form ref={authFormRef} onSubmit={submitAuth}>
-              {authMode === 'signup' && (
+              {!recovery && authMode === 'signup' && (
                 <label>
                   {f.name}
                   <input
@@ -530,7 +572,7 @@ export function AccountLayer({
                   required
                 />
               </label>
-              <label>
+              {!recovery && <label>
                 {f.password}
                 <div className="auth-password-field">
                   <input
@@ -565,7 +607,18 @@ export function AccountLayer({
                   </button>
                 </div>
                 <small className="auth-hint">{authText.passwordHint}</small>
-              </label>
+              </label>}
+              {authMode === 'signin' && (
+                <button type="button" className="auth-resend" onClick={() => {
+                  setRecovery(!recovery);
+                  setPasswordVisible(false);
+                  setAuthError('');
+                  setAuthNotice('');
+                  setVerificationPending(false);
+                }}>
+                  {recovery ? f.signIn : f.forgot}
+                </button>
+              )}
               {authError && (
                 <p className="auth-error" role="alert">
                   {authError}
@@ -589,7 +642,9 @@ export function AccountLayer({
               <button className="auth-submit" disabled={authBusy}>
                 {authBusy
                   ? authText.busy
-                  : authMode === 'signin'
+                  : recovery
+                    ? { en: 'Send reset link', fr: 'Envoyer le lien', es: 'Enviar enlace', pt: 'Enviar ligação' }[lang]
+                    : authMode === 'signin'
                     ? f.signIn
                     : f.create}
                 {!authBusy && <ArrowRight />}
@@ -599,7 +654,12 @@ export function AccountLayer({
               <User />
               <span>{p.authNote}</span>
             </p>
-            <small>{f.continue}</small>
+            <small>
+              {f.continue}{' '}
+              <a href={`/policies/terms?lang=${lang}`} target="_blank" rel="noopener noreferrer">{footerCopy[lang].terms}</a>
+              {' · '}
+              <a href={`/policies/privacy?lang=${lang}`} target="_blank" rel="noopener noreferrer">{footerCopy[lang].privacy}</a>
+            </small>
           </div>
         )}
         {panel === 'cart' && (

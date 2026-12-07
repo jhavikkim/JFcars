@@ -1,4 +1,6 @@
-import { ensureDatabase, json, requestUser } from '@/lib/site-db';
+import { env } from 'cloudflare:workers';
+import { ensureDatabase, json, requestUser, sameOrigin } from '@/lib/site-db';
+import { showSampleListings } from '@/lib/catalog';
 import {
   createSellRequest,
   ensureNormalizedData,
@@ -11,7 +13,7 @@ import {
   replaceMarketplace,
 } from '@/lib/marketplace-store';
 import { readJsonObject } from '@/lib/request-body';
-import { isValidEmailAddress, normalizePhoneNumber } from '@/lib/contact';
+import { isValidEmailAddress, normalizePhoneNumber, normalizeWhatsAppNumber } from '@/lib/contact';
 import {
   galleryItemLimit,
   normalizeGalleryRecords,
@@ -139,11 +141,14 @@ async function readState(includePrivate: boolean): Promise<MarketplaceState> {
     }
   }
   if (!stableSnapshot) throw new Error('Marketplace changed during read');
+  const whatsappNumber = normalizeWhatsAppNumber((env as { JFCARS_WHATSAPP_NUMBER?: string }).JFCARS_WHATSAPP_NUMBER || '');
   if (!includePrivate) {
     return {
       revision,
-      inventory,
-      storefrontContent,
+      inventory: showSampleListings() ? inventory : inventory.filter((vehicle) => !vehicle.sample),
+      storefrontContent: whatsappNumber && !storefrontContent.whatsappNumber
+        ? { ...storefrontContent, whatsappNumber }
+        : storefrontContent,
       partRequests: [],
       sellerInquiries: [],
       sellRequests: [],
@@ -160,6 +165,7 @@ async function readState(includePrivate: boolean): Promise<MarketplaceState> {
                 COALESCE(NULLIF(pr.contact_phone, ''), up.phone, '') AS contact_phone
          FROM part_requests AS pr
          LEFT JOIN user_profiles AS up ON up.user_id = pr.user_id
+         WHERE pr.archived_at IS NULL
          ORDER BY pr.created_at DESC LIMIT 1000`,
       )
       .all<{
@@ -179,7 +185,8 @@ async function readState(includePrivate: boolean): Promise<MarketplaceState> {
     db
       .prepare(
         `SELECT id, car_id, customer, phone, message, created_at
-         FROM seller_inquiries ORDER BY created_at DESC LIMIT 1000`,
+         FROM seller_inquiries WHERE archived_at IS NULL
+         ORDER BY created_at DESC LIMIT 1000`,
       )
       .all<{
         id: string;
@@ -230,6 +237,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) return json({ error: 'Request origin is not allowed' }, { status: 403 });
   const authenticatedUser = await requestUser(request);
   const adminRequest = authenticatedUser?.role === 'admin';
   const parsed = await readJsonObject(
@@ -367,6 +375,7 @@ export async function POST(request: Request) {
     }
 
     if (action === 'sell-request') {
+      if (!userId) return json({ error: 'Sign in to submit a listing' }, { status: 401 });
       const payload = body.payload as Record<string, unknown>;
       const origin = payload?.origin === 'abroad' ? 'abroad' : 'local';
       const requestedRegion = safeText(payload?.importRegion);

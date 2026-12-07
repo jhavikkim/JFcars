@@ -30,6 +30,9 @@ const migrations = [
   '0005_natural_the_watchers.sql',
   '0006_minor_wild_child.sql',
   '0007_cloudy_thanos.sql',
+  '0008_shallow_bucky.sql',
+  '0009_email_verification.sql',
+  '0010_certain_green_goblin.sql',
 ];
 
 async function applyMigrations(db: D1Database, names: string[]) {

@@ -58,6 +58,7 @@ import {
 import { useDialog } from '@/components/jfcars/useDialog';
 import { BrandLogo } from '@/components/jfcars/marketplace-panels';
 import { mailtoHref, normalizeWhatsAppNumber, telHref } from '@/lib/contact';
+import { AdminRecords, EBuyPanel } from '@/components/jfcars/operations';
 
 const galleryUploadConcurrency = 3;
 const maximumGalleryFileBytes = 20 * 1024 * 1024;
@@ -923,6 +924,7 @@ export function AdminPanel({
     }
   };
   const archivePart = async (id: string) => {
+    if (!window.confirm('Move this part request to the archive?')) return;
     try {
       const response = await fetch('/api/admin', {
         method: 'POST',
@@ -939,6 +941,7 @@ export function AdminPanel({
     }
   };
   const archiveInquiry = async (id: string) => {
+    if (!window.confirm('Move this inquiry to the archive?')) return;
     try {
       const response = await fetch('/api/admin', {
         method: 'POST',
@@ -1063,6 +1066,9 @@ export function AdminPanel({
     ['parts', 'Part requests', Package],
     ['seller-listings', 'Seller listings', Plus],
     ['customers', 'Customer enquiries', User],
+    ['accounts', 'User accounts', User],
+    ['archive', 'Archive', Package],
+    ['ebuy', 'eBuy', ShoppingBag],
     ['content', 'Site content', Settings],
   ] as const;
   return (
@@ -1616,6 +1622,7 @@ export function AdminPanel({
                         {money(request.car.price, 'en')}
                       </b>
                       <small>{request.status}</small>
+                      {request.sellerEmail && <a href={mailtoHref(request.sellerEmail)}>{request.sellerEmail}</a>}
                       <span className="request-actions">
                         <button
                           disabled={request.status !== 'Pending'}
@@ -1673,6 +1680,15 @@ export function AdminPanel({
                 )}
               </section>
             )}{' '}
+            {tab === 'ebuy' && <EBuyPanel lang="en" admin signedIn />}
+            {(tab === 'accounts' || tab === 'archive') && <AdminRecords view={tab} key={tab} onRestore={() => {
+              void fetch('/api/marketplace', { cache: 'no-store' }).then(async (response) => {
+                if (!response.ok) throw new Error('Refresh failed');
+                const data = await response.json() as { partRequests: PartRequest[]; sellerInquiries: SellerInquiry[] };
+                setPartRequests(data.partRequests);
+                setSellerInquiries(data.sellerInquiries);
+              }).catch(() => setActionError('The record was restored. Reload to refresh the active list.'));
+            }} />}
             {tab === 'content' && (
               <section className="admin-card content-form">
                 <h3>Storefront content</h3>

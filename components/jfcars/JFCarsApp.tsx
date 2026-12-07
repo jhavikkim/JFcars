@@ -177,8 +177,10 @@ function PriceRangeInputs({
 
 export default function JFCarsApp({
   initialStorefrontContent = {},
+  showSamples = false,
 }: {
   initialStorefrontContent?: StorefrontContent;
+  showSamples?: boolean;
 }) {
   const [lang, setLang] = useState<Lang>('en'),
     [currency, setCurrency] = useState<Currency>('XAF'),
@@ -211,14 +213,14 @@ export default function JFCarsApp({
     [selectedCar, setSelectedCar] = useState<Car | null>(null),
     [cart, setCart] = useState<number[]>([]),
     [rentalCart, setRentalCart] = useState<number[]>([]),
-    [inventory, setInventory] = useState<Car[]>(cars),
+    [inventory, setInventory] = useState<Car[]>(showSamples ? cars : []),
     [mobileFilters, setMobileFilters] = useState(false),
     [mobileMenu, setMobileMenu] = useState(false),
     [mode, setMode] = useState<'buy' | 'rent' | 'parts'>('buy'),
     [heroVisible, setHeroVisible] = useState(true),
     [, setGalleryFocus] = useState(false),
     [sitePage, setSitePage] = useState<
-      'market' | 'gallery' | 'about' | 'contact'
+      'market' | 'gallery' | 'about' | 'contact' | 'ebuy'
     >('market'),
     [brand, setBrand] = useState('All'),
     [model, setModel] = useState('All'),
@@ -407,16 +409,16 @@ export default function JFCarsApp({
           : 500;
   const modeInventory = useMemo(
     () =>
-      mode === 'rent'
-        ? inventory.filter(
-            (car) =>
+      inventory.filter((car) =>
+        (showSamples || !car.sample) &&
+        (mode !== 'rent' || (
               (car.origin || 'local') === 'local' &&
               car.rentable === true &&
               car.available !== false &&
-              rentalRate(car) > 0,
-          )
-        : inventory,
-    [inventory, mode],
+              rentalRate(car) > 0
+        )),
+      ),
+    [inventory, mode, showSamples],
   );
   const directoryBrands = useMemo(
     () => catalogBrands(modeInventory),
@@ -511,6 +513,7 @@ export default function JFCarsApp({
         setPanel('auth');
       }
       if (
+        requestedView === 'ebuy' ||
         requestedView === 'gallery' ||
         requestedView === 'about' ||
         requestedView === 'contact'
@@ -621,7 +624,7 @@ export default function JFCarsApp({
         marketplaceResult.status === 'fulfilled' &&
         Array.isArray(marketplaceResult.value.inventory)
           ? marketplaceResult.value.inventory
-          : cars;
+          : showSamples ? cars : [];
       const requestedCarId = Number(params.get('car'));
       if (Number.isInteger(requestedCarId) && requestedCarId > 0) {
         const requestedCar = loadedInventoryForSession.find(
@@ -777,7 +780,7 @@ export default function JFCarsApp({
     return () => {
       active = false;
     };
-  }, []);
+  }, [showSamples]);
   useEffect(() => {
     inventoryRef.current = inventory;
     storefrontContentRef.current = storefrontContent;
@@ -971,14 +974,9 @@ export default function JFCarsApp({
     return () => window.clearTimeout(timeout);
   }, [adminRevision, isAdmin, remoteReady, syncLatestAdminState]);
   const filtered = useMemo(() => {
-    let r = inventory.filter(
+    let r = modeInventory.filter(
       (c) =>
         !c.hidden &&
-        (mode !== 'rent' ||
-          ((c.origin || 'local') === 'local' &&
-            c.rentable === true &&
-            c.available !== false &&
-            rentalRate(c) > 0)) &&
         (brand === 'All' ||
           c.make.toLowerCase().includes(brand.toLowerCase())) &&
         (model === 'All' || c.model === model) &&
@@ -1046,7 +1044,7 @@ export default function JFCarsApp({
       );
     return r;
   }, [
-    inventory,
+    modeInventory,
     mode,
     lang,
     m.local,
@@ -1188,7 +1186,7 @@ export default function JFCarsApp({
     setGalleryFocus(true);
     scrollToSection('gallery');
   };
-  const informationNavigate = (page: 'about' | 'contact') => {
+  const informationNavigate = (page: 'about' | 'contact' | 'ebuy') => {
     pushNavigationState((params) => {
       params.set('view', page);
       params.delete('car');
@@ -1439,6 +1437,7 @@ export default function JFCarsApp({
           >
             {u.parts}
           </button>
+          <button className={sitePage === 'ebuy' ? 'active' : ''} onClick={() => informationNavigate('ebuy')}>eBuy</button>
           <button
             className={sitePage === 'gallery' ? 'active' : ''}
             onClick={galleryNavigate}
@@ -1590,7 +1589,7 @@ export default function JFCarsApp({
             <span>{user ? user.name.split(' ')[0] : u.signIn}</span>
           </button>
           {VEHICLE_SELLING_ENABLED && (
-            <button className="sell" onClick={() => setSellOpen(true)}>
+            <button className="sell" onClick={() => user ? setSellOpen(true) : setPanel('auth')}>
               {t.sell}
               <ArrowRight size={17} />
             </button>
@@ -1639,6 +1638,7 @@ export default function JFCarsApp({
           >
             {u.parts}
           </button>
+          <button onClick={() => informationNavigate('ebuy')}>eBuy</button>
           <button onClick={galleryNavigate}>{galleryCopy[lang].nav}</button>
           <button
             onClick={() => {
@@ -1737,22 +1737,9 @@ export default function JFCarsApp({
           <Images />
           <span>{galleryCopy[lang].nav}</span>
         </button>
-        <button
-          className={
-            sitePage === 'market' && mode === 'buy' && origin === 'abroad'
-              ? 'active'
-              : ''
-          }
-          onClick={() => {
-            headerNavigate('buy');
-            setOrigin('abroad');
-            setLocation('Any');
-            setCountry('Any');
-            setPage(1);
-          }}
-        >
+        <button className={sitePage === 'ebuy' ? 'active' : ''} onClick={() => informationNavigate('ebuy')}>
           <ShoppingBag />
-          <span>E-Buy</span>
+          <span>eBuy</span>
         </button>
       </nav>
       {sitePage === 'market' && (
@@ -2775,6 +2762,11 @@ export default function JFCarsApp({
           )}
         </>
       )}
+      {sitePage === 'ebuy' && (
+        <Suspense fallback={<LayerLoading label={loadingLabel} />}>
+          <LazyEBuyPanel key={user?.email ?? 'guest'} lang={lang} signedIn={!!user} signIn={() => setPanel('auth')} />
+        </Suspense>
+      )}
       {sitePage === 'gallery' && (
         <MainGallery
           lang={lang}
@@ -2802,7 +2794,7 @@ export default function JFCarsApp({
             <h2>{t.sellCta}</h2>
             <span>{t.sellSub}</span>
           </div>
-          <button onClick={() => setSellOpen(true)}>
+          <button onClick={() => user ? setSellOpen(true) : setPanel('auth')}>
             {t.start}
             <ArrowRight />
           </button>
@@ -3050,6 +3042,7 @@ export default function JFCarsApp({
             <button onClick={() => headerNavigate('parts')}>
               {footerCopy[lang].parts}
             </button>
+            <button onClick={() => informationNavigate('ebuy')}>eBuy</button>
             <button onClick={galleryNavigate}>
               {footerCopy[lang].gallery}
             </button>
@@ -3125,6 +3118,9 @@ import {
   SellCarPanel,
 } from '@/components/jfcars/marketplace-panels';
 
+const LazyEBuyPanel = lazy(() =>
+  import('@/components/jfcars/operations').then(({ EBuyPanel }) => ({ default: EBuyPanel })),
+);
 const LazyAccountLayer = lazy(() =>
   import('@/components/jfcars/account').then(({ AccountLayer }) => ({
     default: AccountLayer,

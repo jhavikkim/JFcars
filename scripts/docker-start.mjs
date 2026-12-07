@@ -28,8 +28,11 @@ const bindings = [
   'JFCARS_CONTACT_EMAIL',
   'JFCARS_SALES_EMAIL',
   'JFCARS_ADMIN_EMAIL',
+  'JFCARS_ADMIN_EMAILS',
   'JFCARS_INFO_EMAIL',
   'JFCARS_PUBLIC_URL',
+  'JFCARS_WHATSAPP_NUMBER',
+  'JFCARS_SHOW_SAMPLE_LISTINGS',
 ]
   .filter((key) => process.env[key])
   .map((key) => `${key}=${JSON.stringify(process.env[key])}`)

@@ -1,8 +1,10 @@
 import {
   fallbackExchangeRates,
+  isExchangeRateSnapshot,
   parseFrankfurterRates,
   type ExchangeRateSnapshot,
 } from '@/lib/exchange-rates';
+import { ensureDatabase } from '@/lib/site-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,42 +19,50 @@ const fallbackResponseHeaders = {
   'Cache-Control': 'public, max-age=30, s-maxage=300',
 };
 
-let cached:
-  | { snapshot: ExchangeRateSnapshot; expiresAt: number }
-  | undefined;
+let refresh: Promise<ExchangeRateSnapshot> | undefined;
 
 async function fetchLiveRates() {
-  const now = Date.now();
-  if (cached && cached.expiresAt > now) return cached.snapshot;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6_000);
-  try {
-    const init: RequestInit & {
-      cf?: { cacheEverything: boolean; cacheTtl: number };
-    } = {
-      headers: { accept: 'application/json' },
-      signal: controller.signal,
-      cf: { cacheEverything: true, cacheTtl: cacheTtlSeconds },
-    };
-    const response = await fetch(providerUrl, init);
-    if (!response.ok) throw new Error('Exchange-rate provider unavailable');
-    const snapshot = parseFrankfurterRates(await response.json());
-    cached = {
-      snapshot,
-      expiresAt: now + cacheTtlSeconds * 1_000,
-    };
-    return snapshot;
-  } finally {
-    clearTimeout(timeout);
-  }
+  const response = await fetch(providerUrl, {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!response.ok) throw new Error(`Frankfurter HTTP ${response.status}`);
+  const snapshot = parseFrankfurterRates(await response.json());
+  // Daily reference rates can legitimately span weekends and holidays.
+  if (Date.parse(snapshot.asOf) < Date.now() - 10 * 86_400_000)
+    throw new Error('Frankfurter returned old rates');
+  return snapshot;
 }
 
 export async function GET() {
+  let db: D1Database | undefined;
+  let saved: ExchangeRateSnapshot | undefined;
   try {
-    return Response.json(await fetchLiveRates(), { headers: responseHeaders });
+    db = await ensureDatabase();
+    const entry = await db.prepare('SELECT snapshot, fetched_at FROM exchange_rate_cache WHERE id = 1')
+      .first<{ snapshot: string; fetched_at: number }>();
+    if (entry) {
+      const value: unknown = JSON.parse(entry.snapshot);
+      if (isExchangeRateSnapshot(value)) saved = value;
+      if (saved && Date.now() - entry.fetched_at < cacheTtlSeconds * 1000)
+        return Response.json(saved, { headers: responseHeaders });
+    }
   } catch {
-    return Response.json(fallbackExchangeRates(), {
+    console.warn('JFcars exchange-rate cache could not be read');
+  }
+  try {
+    const snapshot = await (refresh ??= fetchLiveRates().finally(() => { refresh = undefined; }));
+    try {
+      await db?.prepare(`INSERT INTO exchange_rate_cache (id, snapshot, fetched_at) VALUES (1, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET snapshot = excluded.snapshot, fetched_at = excluded.fetched_at`)
+        .bind(JSON.stringify(snapshot), Date.now()).run();
+    } catch {
+      console.warn('JFcars exchange-rate cache could not be saved');
+    }
+    return Response.json(snapshot, { headers: responseHeaders });
+  } catch (error) {
+    console.warn('JFcars exchange-rate refresh failed', String(error));
+    return Response.json(saved ? { ...saved, live: false } : fallbackExchangeRates(), {
       headers: fallbackResponseHeaders,
     });
   }
