@@ -272,23 +272,65 @@ test('signs up with a contact number, verifies email, and signs in', async ({
   expect((await account.json()).user.phone).toBe('+1 202 555 0124');
 });
 
-test('submits an eBuy request and sees it in the account', async ({ page }) => {
+test('submits an eBuy request from an accepted platform and sees it in the account', async ({ page }) => {
   await page.goto('/');
   expect((await signIn(page, 'buyer@example.test')).ok()).toBeTruthy();
   await expect(page.getByRole('button', { name: /Test buyer/ })).toBeVisible();
   await page.goto('/?view=ebuy');
   const form = page.locator('form.operations-form');
+  await form.getByLabel('Shopping platform').selectOption('amazon-jp');
+  await expect(form.getByLabel('Currency')).toHaveValue('JPY');
   await form.locator('[name=productName]').fill('Fixture bicycle helmet');
   await form
     .locator('[name=productUrl]')
-    .fill('https://shop.example.test/helmet');
+    .fill('https://amazon.co.jp.example.test/helmet');
   await form.locator('[name=description]').fill('Green helmet in size medium');
   await form.locator('[name=amount]').fill('35');
   await form.locator('[name=destination]').fill('Douala, Cameroon');
   await form.getByRole('button').click();
-  await expect(
-    page.getByRole('heading', { name: 'Fixture bicycle helmet' }),
-  ).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Use a product link from the selected platform.');
+  const invalid = await page.request.post('/api/ebuy', { data: {
+    action: 'submit', platformId: 'amazon-jp', productUrl: 'https://amazon.co.jp.example.test/helmet',
+    productName: 'Rejected fixture', description: 'A helmet', destination: 'Douala',
+    currency: 'JPY', urgency: 'flexible', amount: 35,
+  } });
+  expect(invalid.status()).toBe(400);
+  expect((await page.request.get('/api/ebuy/platforms?admin=1')).status()).toBe(403);
+  await form.getByLabel('Product link').fill('https://www.amazon.co.jp/dp/example');
+  await form.getByRole('button').click();
+  await expect(page.getByRole('heading', { name: 'Fixture bicycle helmet' })).toBeVisible();
+  await expect(page.locator('article.operations-card').filter({ hasText: 'Fixture bicycle helmet' })).toContainText('Amazon Japan');
+});
+
+test('staff manages platforms and filters their eBuy queue', async ({ page }) => {
+  await page.goto('/');
+  expect((await signIn(page, 'staff@example.test')).ok()).toBeTruthy();
+  await page.getByRole('button', { name: 'Admin', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'JFcars admin console' });
+  await dialog.getByRole('button', { name: 'eBuy', exact: true }).click();
+  await dialog.getByText(/Manage sourcing platforms/).click();
+  await dialog.getByRole('button', { name: 'Add platform' }).click();
+  await dialog.getByLabel('Platform name').fill('Fixture Taiwan Marketplace');
+  await dialog.getByLabel('Accepted domain').fill('fixture.example.com');
+  const form = dialog.locator('form').filter({ hasText: 'Platform name' });
+  await form.getByLabel('Source market').selectOption('Taiwan');
+  await form.getByLabel('Default currency').selectOption('TWD');
+  await form.getByLabel('Accept new requests').check();
+  await form.getByRole('button', { name: 'Save platform' }).click();
+  await expect(dialog.getByText('Platform saved.')).toBeVisible();
+  const catalogs = async () => (await (await page.request.get('/api/ebuy/platforms')).json()).platforms;
+  expect(await catalogs()).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Fixture Taiwan Marketplace', currency: 'TWD' })]));
+  await dialog.getByRole('button', { name: 'Edit Amazon Japan' }).click();
+  await form.getByLabel('Accept new requests').uncheck();
+  await form.getByRole('button', { name: 'Save platform' }).click();
+  await expect(dialog.getByText(/Japan · amazon.co.jp · JPY · Disabled/)).toBeVisible();
+  expect(await catalogs()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: 'amazon-jp' })]));
+  await expect(dialog.getByText('Overdue (24h)', { exact: true })).toBeVisible();
+  await dialog.getByLabel('Search requests').fill('cyclic fixture title');
+  await dialog.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(dialog.getByText('No requests match these filters.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(dialog.getByText('No requests match these filters.')).toHaveCount(0);
 });
 
 test('staff publishes a checked listing, reserves it, and records the actual sale', async ({

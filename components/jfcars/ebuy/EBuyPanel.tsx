@@ -14,6 +14,15 @@ import type { Lang } from '@/lib/marketplace/types';
 import { requestJson } from '../request-json';
 import { EBuyStaffUpdate } from './StaffUpdate';
 import { statusCopy } from '@/lib/ebuy-status-copy';
+import {
+  platformProductUrl,
+  platformUnavailable,
+  sourceMarketNames,
+  type EBuyPlatform,
+} from '@/lib/ebuy-platforms';
+import { EBuyPlatformManager } from './PlatformManager';
+import { EBuyQueueFilters } from './QueueFilters';
+import { platformCopy } from './platform-copy';
 
 const ebuyCopy = {
   en: [
@@ -22,7 +31,6 @@ const ebuyCopy = {
     'Product name',
     'Product link',
     'Description',
-    'Source market',
     'Listed price',
     'Currency',
     'Delivery city and country',
@@ -42,7 +50,6 @@ const ebuyCopy = {
     'Nom du produit',
     'Lien du produit',
     'Description',
-    'Marché d’origine',
     'Prix affiché',
     'Devise',
     'Ville et pays de livraison',
@@ -62,7 +69,6 @@ const ebuyCopy = {
     'Nombre del producto',
     'Enlace del producto',
     'Descripción',
-    'Mercado de origen',
     'Precio anunciado',
     'Moneda',
     'Ciudad y país de entrega',
@@ -82,7 +88,6 @@ const ebuyCopy = {
     'Nome do produto',
     'Ligação do produto',
     'Descrição',
-    'Mercado de origem',
     'Preço anunciado',
     'Moeda',
     'Cidade e país de entrega',
@@ -162,7 +167,6 @@ export function EBuyPanel({
     product,
     link,
     description,
-    market,
     price,
     currency,
     destination,
@@ -187,8 +191,32 @@ export function EBuyPanel({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(signedIn);
+  const [filters, setFilters] = useState('');
+  const [platforms, setPlatforms] = useState<EBuyPlatform[]>();
+  const [platformError, setPlatformError] = useState(false);
+  const [platformRefresh, setPlatformRefresh] = useState(0);
+  const [platformId, setPlatformId] = useState('');
+  const selectedPlatform = platforms?.find(({ id }) => id === platformId);
+  const copy = platformCopy[lang];
+  const platformUrl = '/api/ebuy/platforms' + (admin ? '?admin=1' : '');
   const url = admin ? '/api/ebuy?admin=1' : '/api/ebuy';
-  const listUrl = `${url}${admin ? '&' : '?'}page=${page}`;
+  const listUrl = `${url}${admin ? '&' : '?'}page=${page}${filters ? '&' + filters : ''}`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void requestJson<{ platforms: EBuyPlatform[] }>(
+      platformUrl,
+      undefined,
+      controller.signal,
+    )
+      .then((data) => {
+        if (!controller.signal.aborted) setPlatforms(data.platforms);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPlatformError(true);
+      });
+    return () => controller.abort();
+  }, [platformUrl, platformRefresh]);
   const [pagesLabel, pageLabel] = {
     en: ['eBuy request pages', `Page ${page}`],
     fr: ['Pages des demandes eBuy', `Page ${page}`],
@@ -214,8 +242,18 @@ export function EBuyPanel({
   function changePage(nextPage: number) {
     setError('');
     setLoading(true);
-    setPageData({ requests: [], hasNextPage: false });
+    setPageData((current) => ({
+      ...current,
+      requests: [],
+      hasNextPage: false,
+    }));
     setPage(nextPage);
+  }
+
+  function applyFilters(nextFilters: string) {
+    if (filters === nextFilters && page === 1) return;
+    setFilters(nextFilters);
+    changePage(1);
   }
 
   async function save(body: object, form?: HTMLFormElement) {
@@ -223,14 +261,26 @@ export function EBuyPanel({
     setBusy(true);
     try {
       await requestJson(url, body);
-      form?.reset();
+      if (form) {
+        form.reset();
+        setPlatformId('');
+      }
       if (form && page !== 1) changePage(1);
       else {
         setLoading(true);
         setRefresh((version) => version + 1);
       }
     } catch (problem) {
-      setError(admin && problem instanceof Error ? problem.message : failure);
+      if (
+        form &&
+        problem instanceof Error &&
+        problem.message === platformUnavailable
+      ) {
+        setError(copy.mismatch);
+        setPlatformRefresh((version) => version + 1);
+      } else {
+        setError(admin && problem instanceof Error ? problem.message : failure);
+      }
     } finally {
       setBusy(false);
     }
@@ -240,6 +290,15 @@ export function EBuyPanel({
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    const productLink = data.get('productUrl');
+    if (
+      !selectedPlatform ||
+      typeof productLink !== 'string' ||
+      !platformProductUrl(productLink, selectedPlatform.domain)
+    ) {
+      setError(copy.mismatch);
+      return;
+    }
     void save(
       {
         ...Object.fromEntries(data),
@@ -259,14 +318,97 @@ export function EBuyPanel({
           <p>{customs}</p>
         </>
       )}
+      {platformError && (
+        <div className="operations-actions">
+          <p role="alert">{copy.failure}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setPlatformError(false);
+              setPlatformRefresh((version) => version + 1);
+            }}
+          >
+            {copy.retry}
+          </button>
+        </div>
+      )}
+      {!admin && platforms?.length === 0 && <p>{copy.none}</p>}
       {!signedIn ? (
-        <button className="dialog-primary" onClick={signIn}>
-          {login}
-        </button>
+        <>
+          {!!platforms?.length && (
+            <div className="operations-card">
+              <h3>{copy.list}</h3>
+              {sourceMarkets.map((item) => {
+                const names = platforms
+                  .filter((platform) => platform.market === item)
+                  .map(({ name }) => name);
+                return (
+                  names.length > 0 && (
+                    <p key={item}>
+                      <strong>{sourceMarketNames[item][lang]}</strong> ·{' '}
+                      {names.join(', ')}
+                    </p>
+                  )
+                );
+              })}
+            </div>
+          )}
+          <button className="dialog-primary" onClick={signIn}>
+            {login}
+          </button>
+        </>
       ) : (
         <>
-          {!admin && (
+          {admin && (
+            <>
+              {platforms && (
+                <EBuyPlatformManager
+                  platforms={platforms}
+                  onSave={setPlatforms}
+                />
+              )}
+              <EBuyQueueFilters
+                queue={pageData.queue}
+                platforms={platforms ?? []}
+                onApply={applyFilters}
+              />
+            </>
+          )}
+          {!admin && !!platforms?.length && (
             <form className="operations-form" onSubmit={submitRequest}>
+              <label>
+                {copy.label}
+                <select
+                  name="platformId"
+                  required
+                  value={selectedPlatform?.id ?? ''}
+                  onChange={(event) => {
+                    setPlatformId(event.target.value);
+                    setError('');
+                  }}
+                >
+                  <option value="">{copy.choose}</option>
+                  {sourceMarkets.map((item) => {
+                    const available = platforms.filter(
+                      (platform) => platform.market === item,
+                    );
+                    return (
+                      available.length > 0 && (
+                        <optgroup
+                          key={item}
+                          label={sourceMarketNames[item][lang]}
+                        >
+                          {available.map((platform) => (
+                            <option key={platform.id} value={platform.id}>
+                              {platform.name} · {platform.domain}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )
+                    );
+                  })}
+                </select>
+              </label>
               <label>
                 {product}
                 <input name="productName" maxLength={150} required />
@@ -274,18 +416,11 @@ export function EBuyPanel({
               <label>
                 {link}
                 <input name="productUrl" type="url" maxLength={2048} required />
+                <small>{copy.help}</small>
               </label>
               <label className="operations-wide">
                 {description}
                 <textarea name="description" maxLength={2000} required />
-              </label>
-              <label>
-                {market}
-                <select name="market">
-                  {sourceMarkets.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
               </label>
               <label>
                 {price}
@@ -300,7 +435,11 @@ export function EBuyPanel({
               </label>
               <label>
                 {currency}
-                <select name="currency">
+                <select
+                  key={selectedPlatform?.id}
+                  name="currency"
+                  defaultValue={selectedPlatform?.currency}
+                >
                   {sourceCurrencies.map((item) => (
                     <option key={item}>{item}</option>
                   ))}
@@ -332,17 +471,42 @@ export function EBuyPanel({
           )}
           {!admin && <h3>{yours}</h3>}
           <div aria-busy={loading}>
-            {!loading && !pageData.requests.length && !error && <p>{empty}</p>}
+            {!loading && !pageData.requests.length && !error && (
+              <p>
+                {admin && filters ? 'No requests match these filters.' : empty}
+              </p>
+            )}
             {pageData.requests.map((item) => {
               const safeLink = productUrl(item.product_url);
+              const marketName = sourceMarkets.find(
+                (value) => value === item.source_market,
+              );
+              const reviewDue =
+                Date.parse(item.created_at.replace(' ', 'T') + 'Z') +
+                86_400_000;
               return (
                 <article className="operations-card" key={item.id}>
                   <h3>{item.product_name}</h3>
                   <p>
-                    {statusCopy[item.status][lang]} · {item.source_market} ·{' '}
+                    {statusCopy[item.status][lang]} ·{' '}
+                    {marketName
+                      ? sourceMarketNames[marketName][lang]
+                      : item.source_market}{' '}
+                    · {item.platform_name && `${item.platform_name} · `}
                     {item.destination}
                   </p>
-                  {item.customer_email && <p>{item.customer_email}</p>}
+                  {item.customer_email && (
+                    <p>
+                      <a
+                        href={`mailto:${encodeURIComponent(item.customer_email)}`}
+                      >
+                        {item.customer_email}
+                      </a>
+                    </p>
+                  )}
+                  {admin && (
+                    <p className="ebuy-request-id">Request ID · {item.id}</p>
+                  )}
                   <p>{item.description}</p>
                   {safeLink && (
                     <a
@@ -355,11 +519,10 @@ export function EBuyPanel({
                   )}
                   {item.status === 'submitted' && (
                     <p>
-                      {due} ·{' '}
-                      {new Date(
-                        Date.parse(item.created_at.replace(' ', 'T') + 'Z') +
-                          86_400_000,
-                      ).toLocaleString(lang)}
+                      {item.overdue === 1 && (
+                        <strong className="ebuy-overdue">Overdue · </strong>
+                      )}
+                      {due} · {new Date(reviewDue).toLocaleString(lang)}
                     </p>
                   )}
                   {item.quote_xaf !== null && (

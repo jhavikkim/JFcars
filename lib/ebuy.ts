@@ -33,6 +33,8 @@ export type EBuyRequest = {
   product_url: string;
   description: string;
   source_market: string;
+  platform_id: string | null;
+  platform_name: string | null;
   source_amount: number;
   source_currency: string;
   destination: string;
@@ -47,10 +49,23 @@ export type EBuyRequest = {
   created_at: string;
   events: { status: EBuyStatus; details: string | null; created_at: string }[];
   customer_email?: string;
+  overdue?: 0 | 1;
 };
 
 export const ebuyPageSize = 50;
-export type EBuyPage = { requests: EBuyRequest[]; hasNextPage: boolean };
+export type EBuyQueue = {
+  awaiting_review: number;
+  overdue: number;
+  awaiting_customer: number;
+  to_purchase: number;
+  in_fulfillment: number;
+};
+
+export type EBuyPage = {
+  requests: EBuyRequest[];
+  hasNextPage: boolean;
+  queue?: EBuyQueue;
+};
 
 export const adminTransitions: Partial<
   Record<EBuyStatus, readonly EBuyStatus[]>

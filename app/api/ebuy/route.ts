@@ -3,13 +3,15 @@ import {
   deliveryQuote,
   ebuyPageSize,
   ebuyStatuses,
-  productUrl,
   sourceCurrencies,
   sourceMarkets,
+  type EBuyQueue,
   urgencies,
   type EBuyRequest,
   type EBuyPage,
 } from '@/lib/ebuy';
+import { readEBuyPlatforms } from '@/lib/ebuy-platform-store';
+import { platformProductUrl, platformUnavailable } from '@/lib/ebuy-platforms';
 import { ensureDatabase, json, requestUser, sameOrigin } from '@/lib/site-db';
 import {
   emailLanguage,
@@ -34,19 +36,79 @@ export async function GET(request: Request) {
   if (!/^[1-9]\d*$/.test(page) || !Number.isSafeInteger(offset))
     return json({ error: 'Invalid page number' }, { status: 400 });
   const db = await ensureDatabase();
-  const query =
-    db.prepare(`SELECT r.*${admin ? ', u.email AS customer_email' : ''}
+  const filters: string[] = [];
+  const values: string[] = [];
+  if (admin) {
+    const status = params.get('status') || '';
+    const market = params.get('market') || '';
+    const platform = params.get('platform') || '';
+    const search = params.get('q')?.trim() || '';
+    if (
+      (status &&
+        status !== 'overdue' &&
+        !ebuyStatuses.some((value) => value === status)) ||
+      (market && !sourceMarkets.some((value) => value === market)) ||
+      search.length > 150 ||
+      platform.length > 36
+    )
+      return json({ error: 'Invalid request filter' }, { status: 400 });
+    if (status === 'overdue') {
+      filters.push(
+        "r.status = 'submitted' AND r.created_at <= datetime('now', '-1 day')",
+      );
+    } else if (status) {
+      filters.push('r.status = ?');
+      values.push(status);
+    }
+    if (market) {
+      filters.push('r.source_market = ?');
+      values.push(market);
+    }
+    if (platform) {
+      if (platform === 'legacy') filters.push('r.platform_id IS NULL');
+      else {
+        filters.push('r.platform_id = ?');
+        values.push(platform);
+      }
+    }
+    if (search) {
+      filters.push(`(instr(lower(r.product_name), lower(?)) OR instr(lower(u.email), lower(?))
+        OR instr(lower(r.destination), lower(?)) OR r.id = ?)`);
+      values.push(search, search, search, search);
+    }
+  } else {
+    filters.push('r.user_id = ?');
+    values.push(user.id);
+  }
+
+  const adminFields = `, u.email AS customer_email,
+    (r.status = 'submitted' AND r.created_at <= datetime('now', '-1 day')) AS overdue`;
+  const query = db.prepare(`SELECT r.*${admin ? adminFields : ''}
     FROM ebuy_requests r JOIN auth_users u ON u.id = r.user_id
-    ${admin ? '' : 'WHERE r.user_id = ?'}
+    ${filters.length ? 'WHERE ' + filters.join(' AND ') : ''}
     ORDER BY ${admin ? "CASE WHEN r.status = 'submitted' THEN 0 ELSE 1 END, CASE WHEN r.status = 'submitted' THEN r.created_at END ASC," : ''}
       r.created_at DESC, r.id LIMIT ? OFFSET ?`);
-  const pagination = [ebuyPageSize + 1, offset];
-  const result = await (
-    admin ? query.bind(...pagination) : query.bind(user.id, ...pagination)
-  ).all<EBuyRequest>();
+  const [result, queue] = await Promise.all([
+    query.bind(...values, ebuyPageSize + 1, offset).all<EBuyRequest>(),
+    admin
+      ? db
+          .prepare(`SELECT
+      COUNT(CASE WHEN status = 'submitted' THEN 1 END) AS awaiting_review,
+      COUNT(CASE WHEN status = 'submitted' AND created_at <= datetime('now', '-1 day') THEN 1 END) AS overdue,
+      COUNT(CASE WHEN status = 'quoted' THEN 1 END) AS awaiting_customer,
+      COUNT(CASE WHEN status = 'approved' THEN 1 END) AS to_purchase,
+      COUNT(CASE WHEN status IN ('purchased', 'shipped') THEN 1 END) AS in_fulfillment
+      FROM ebuy_requests`)
+          .first<EBuyQueue>()
+      : null,
+  ]);
   const rows = result.results.slice(0, ebuyPageSize);
   if (!rows.length)
-    return json({ requests: [], hasNextPage: false } satisfies EBuyPage);
+    return json({
+      requests: [],
+      hasNextPage: false,
+      queue: queue ?? undefined,
+    } satisfies EBuyPage);
   const ids = rows.map(({ id }) => id);
   const history = await db
     .prepare(`SELECT request_id, status, details, created_at FROM ebuy_events
@@ -54,6 +116,7 @@ export async function GET(request: Request) {
     .bind(...ids)
     .all<EBuyRequest['events'][number] & { request_id: string }>();
   return json({
+    queue: queue ?? undefined,
     hasNextPage: result.results.length > ebuyPageSize,
     requests: rows.map((row) => ({
       ...row,
@@ -79,19 +142,24 @@ export async function POST(request: Request) {
   const eventId = crypto.randomUUID();
   if (body.action === 'submit') {
     const name = field('productName', 150);
-    const url = productUrl(field('productUrl', 2048));
+    const platformId = field('platformId', 36);
+    const platform = (await readEBuyPlatforms(db)).find(
+      (item) => item.id === platformId && item.enabled,
+    );
+    const url =
+      platform &&
+      platformProductUrl(field('productUrl', 2048), platform.domain);
+    if (!platform || !url)
+      return json({ error: platformUnavailable }, { status: 400 });
     const description = field('description', 2000);
-    const market = field('market', 12);
     const currency = field('currency', 3);
     const destination = field('destination', 200);
     const urgency = field('urgency', 10);
     const amount = body.amount;
     if (
       !name ||
-      !url ||
       !description ||
       !destination ||
-      !sourceMarkets.some((value) => value === market) ||
       !sourceCurrencies.some((value) => value === currency) ||
       !urgencies.some((value) => value === urgency) ||
       typeof amount !== 'number' ||
@@ -107,32 +175,51 @@ export async function POST(request: Request) {
     const [created] = await db.batch([
       db
         .prepare(`INSERT INTO ebuy_requests
-        (id, user_id, product_name, product_url, description, source_market, source_amount, source_currency, destination, urgency, last_event_id)
-        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-        WHERE (SELECT COUNT(*) FROM ebuy_requests WHERE user_id = ? AND created_at >= datetime('now', '-1 day')) < 20`)
+        (id, user_id, product_name, product_url, description, source_market, platform_id, platform_name, source_amount, source_currency, destination, urgency, last_event_id)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM ebuy_requests WHERE user_id = ? AND created_at >= datetime('now', '-1 day')) < 20
+          AND COALESCE((SELECT enabled = 1 AND domain = ? AND name = ? AND market = ?
+            FROM ebuy_platforms WHERE id = ?), 1)`)
         .bind(
           id,
           user.id,
           name,
           url,
           description,
-          market,
+          platform.market,
+          platform.id,
+          platform.name,
           amount,
           currency,
           destination,
           urgency,
           eventId,
           user.id,
+          platform.domain,
+          platform.name,
+          platform.market,
+          platform.id,
         ),
       db
         .prepare(`INSERT INTO ebuy_events (id, request_id, status)
         SELECT ?, id, status FROM ebuy_requests WHERE id = ? AND last_event_id = ?`)
         .bind(eventId, id, eventId),
     ]);
-    if (created.meta.changes) await notifyEBuyTeam(id, name, 'submitted');
-    return created.meta.changes
-      ? json({ id }, { status: 201 })
-      : json({ error: 'Daily request limit reached.' }, { status: 429 });
+    if (!created.meta.changes) {
+      const current = (await readEBuyPlatforms(db)).find(
+        (item) => item.id === platform.id,
+      );
+      if (
+        !current?.enabled ||
+        current.domain !== platform.domain ||
+        current.name !== platform.name ||
+        current.market !== platform.market
+      )
+        return json({ error: platformUnavailable }, { status: 400 });
+      return json({ error: 'Daily request limit reached.' }, { status: 429 });
+    }
+    await notifyEBuyTeam(id, name, 'submitted');
+    return json({ id }, { status: 201 });
   }
 
   const admin = body.action === 'staff-update';

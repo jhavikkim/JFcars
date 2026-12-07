@@ -127,6 +127,15 @@ export const exchangeRateCache = sqliteTable('exchange_rate_cache', {
   fetchedAt: integer('fetched_at').notNull(),
 });
 
+export const ebuyPlatforms = sqliteTable('ebuy_platforms', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  market: text('market').notNull(),
+  domain: text('domain').notNull(),
+  currency: text('currency').notNull(),
+  enabled: integer('enabled').notNull().default(1),
+});
+
 export const ebuyRequests = sqliteTable('ebuy_requests', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull().references(() => authUsers.id),
@@ -134,6 +143,8 @@ export const ebuyRequests = sqliteTable('ebuy_requests', {
   productUrl: text('product_url').notNull(),
   description: text('description').notNull(),
   sourceMarket: text('source_market').notNull(),
+  platformId: text('platform_id'),
+  platformName: text('platform_name'),
   sourceAmount: real('source_amount').notNull(),
   sourceCurrency: text('source_currency').notNull(),
   destination: text('destination').notNull(),

@@ -7969,3 +7969,29 @@ dialog[open].site-photo-viewer {
   outline: 2px solid var(--yellow);
   outline-offset: -2px;
 }
+
+.ebuy-platform-manager > summary { font-weight: 700; }
+.ebuy-platform-list { display: grid; gap: 0.75rem; padding-block: 0.65rem; }
+.ebuy-platform-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.45rem;
+  border-bottom: 1px solid var(--line, #dce4df);
+}
+.ebuy-platform-list button, .ebuy-filter-actions button[type='reset'] {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line, #dce4df);
+  border-radius: 0.5rem;
+}
+.ebuy-queue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.65rem;
+  margin-block: 1rem;
+}
+.ebuy-queue div { padding: 0.75rem; border: 1px solid var(--line, #dce4df); border-radius: 0.55rem; }
+.ebuy-queue dd { font-size: 1.45rem; font-weight: 700; }
+.ebuy-overdue { color: #9b381f; }
+.ebuy-request-id { font-size: 0.875rem; }
