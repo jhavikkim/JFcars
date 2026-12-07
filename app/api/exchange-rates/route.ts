@@ -34,36 +34,68 @@ async function fetchLiveRates() {
   return snapshot;
 }
 
-export async function GET() {
+function ratesResponse(
+  snapshot: ExchangeRateSnapshot,
+  requireLive: boolean,
+  fallback = false,
+) {
+  if (requireLive)
+    return Response.json(snapshot, {
+      status: snapshot.live ? 200 : 503,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  return Response.json(snapshot, {
+    headers: fallback ? fallbackResponseHeaders : responseHeaders,
+  });
+}
+
+export async function GET(request: Request) {
+  const requireLive =
+    new URL(request.url).searchParams.get('requireLive') === '1';
   let db: D1Database | undefined;
   let saved: ExchangeRateSnapshot | undefined;
   try {
     db = await ensureDatabase();
-    const entry = await db.prepare('SELECT snapshot, fetched_at FROM exchange_rate_cache WHERE id = 1')
+    const entry = await db
+      .prepare(
+        'SELECT snapshot, fetched_at FROM exchange_rate_cache WHERE id = 1',
+      )
       .first<{ snapshot: string; fetched_at: number }>();
     if (entry) {
       const value: unknown = JSON.parse(entry.snapshot);
       if (isExchangeRateSnapshot(value)) saved = value;
-      if (saved && Date.now() - entry.fetched_at < cacheTtlSeconds * 1000)
-        return Response.json(saved, { headers: responseHeaders });
+      if (
+        saved &&
+        Date.now() - entry.fetched_at < cacheTtlSeconds * 1000 &&
+        (!requireLive ||
+          (saved.live &&
+            Date.parse(saved.asOf) >= Date.now() - 10 * 86_400_000))
+      )
+        return ratesResponse(saved, requireLive);
     }
   } catch {
     console.warn('JFcars exchange-rate cache could not be read');
   }
   try {
-    const snapshot = await (refresh ??= fetchLiveRates().finally(() => { refresh = undefined; }));
+    const snapshot = await (refresh ??= fetchLiveRates().finally(() => {
+      refresh = undefined;
+    }));
     try {
-      await db?.prepare(`INSERT INTO exchange_rate_cache (id, snapshot, fetched_at) VALUES (1, ?, ?)
+      await db
+        ?.prepare(`INSERT INTO exchange_rate_cache (id, snapshot, fetched_at) VALUES (1, ?, ?)
         ON CONFLICT(id) DO UPDATE SET snapshot = excluded.snapshot, fetched_at = excluded.fetched_at`)
-        .bind(JSON.stringify(snapshot), Date.now()).run();
+        .bind(JSON.stringify(snapshot), Date.now())
+        .run();
     } catch {
       console.warn('JFcars exchange-rate cache could not be saved');
     }
-    return Response.json(snapshot, { headers: responseHeaders });
+    return ratesResponse(snapshot, requireLive);
   } catch (error) {
     console.warn('JFcars exchange-rate refresh failed', String(error));
-    return Response.json(saved ? { ...saved, live: false } : fallbackExchangeRates(), {
-      headers: fallbackResponseHeaders,
-    });
+    return ratesResponse(
+      saved ? { ...saved, live: false } : fallbackExchangeRates(),
+      requireLive,
+      true,
+    );
   }
 }

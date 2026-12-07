@@ -31,6 +31,33 @@ Validate and reload on the server after editing the existing site configuration.
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
+Install the production response headers and include them in the existing HTTPS
+server block for this site.
+
+```bash
+sudo install -m 0644 ops/nginx/security-headers.conf /etc/nginx/snippets/jfcars-security-headers.conf
+```
+
+```nginx
+include /etc/nginx/snippets/jfcars-security-headers.conf;
+```
+
+On Nginx 1.24, a location with its own `add_header` directives replaces all
+inherited headers. Include the snippet there too if such a location serves this
+app. Verify that HTTPS and the existing certificate work before deploying HSTS.
+Keep the existing HTTP-to-HTTPS redirect. Test and reload Nginx as above, then
+inspect the result.
+
+```bash
+curl -fsSI https://jfcars.4rbl.com/
+```
+
+The Content Security Policy is report-only. Inspect the browser console and
+`docker compose logs web | rg 'report-only CSP violation'` after exercising
+sign-in, listing photos, uploads, and gallery videos. The reporting endpoint
+logs directive names without payload URLs or query strings. Review violations
+before enforcing a policy that could block application scripts.
+
 Confirm the Compose port remains loopback-only and the HTTPS health endpoint
 returns HTTP 200. If you run an alternate reverse proxy, it must also overwrite
 `X-Real-IP` at the boundary. Hosted Cloudflare Workers use Cloudflare's

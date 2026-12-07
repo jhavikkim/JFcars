@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { pageLanguage, pageLanguageHeader } from '@/lib/page-language';
 import './globals.css';
 export const metadata: Metadata = {
   metadataBase: new URL('https://jfcars.4rbl.com'),
@@ -17,25 +19,28 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'JFcars — Move happy',
-    description: 'A Justandfun project for cars, rentals and parts in Central Africa.',
-    images: ['/og.png'],
+    description:
+      'A Justandfun project for cars, rentals and parts in Central Africa.',
+    images: ['/og.jpg'],
     locale: 'en_US',
     alternateLocale: ['fr_FR', 'es_ES', 'pt_AO'],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'JFcars — Move happy',
-    description: 'A Justandfun project for cars, rentals and parts in Central Africa.',
-    images: ['/og.png'],
+    description:
+      'A Justandfun project for cars, rentals and parts in Central Africa.',
+    images: ['/og.jpg'],
   },
 };
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const lang = pageLanguage((await headers()).get(pageLanguageHeader));
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

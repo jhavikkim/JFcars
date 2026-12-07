@@ -13,7 +13,7 @@ import {
 } from '@/components/jfcars/config';
 import { isSafeMediaSource } from '@/lib/storefront-content';
 import type { CurrencyRates } from '@/lib/exchange-rates';
-import { HeroVideo } from '../media';
+import { HeroVideo } from './hero-video';
 
 export function StorefrontHero({
   heroVisible,

@@ -1,7 +1,13 @@
 'use client';
 
 import Image from 'next/image';
-import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from 'react';
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   ArrowRight,
   Check,
@@ -37,6 +43,8 @@ import { whatsappHref } from '@/lib/contact';
 import type { CurrencyRates } from '@/lib/exchange-rates';
 import { sellerListingCopy } from './seller-listing-copy';
 import { trackListingEvent } from './listing-events';
+import { carPagePath } from '@/lib/car-links';
+import { shareCar } from './car-page-actions';
 export function VehicleDetails({
   car,
   inventory,
@@ -85,18 +93,17 @@ export function VehicleDetails({
   }, [car.id, car.sample, mode]);
 
   async function shareListing() {
-    const url = new URL('/', window.location.origin);
-    url.searchParams.set('car', String(car.id));
-    url.searchParams.set('lang', lang);
     try {
-      if (navigator.share) {
-        await navigator.share({ title: `${car.make} ${car.model}`, url: url.href });
-      } else {
-        await navigator.clipboard.writeText(url.href);
+      if (
+        (await shareCar(
+          carPagePath(car.id, lang),
+          `${car.make} ${car.model}`,
+        )) === 'copied'
+      ) {
         setShareStatus(listingLabels.copied);
       }
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) setShareStatus(listingLabels.copyError);
+    } catch {
+      setShareStatus(listingLabels.copyError);
     }
   }
   const detailThumbnailStart = Math.min(
@@ -304,9 +311,15 @@ export function VehicleDetails({
       ],
     },
   }[lang];
+  const listingUrl = new URL(
+    carPagePath(car.id, lang),
+    typeof window === 'undefined'
+      ? 'https://jfcars.4rbl.com'
+      : window.location.origin,
+  ).href;
   const whatsappLink = whatsappHref(
     whatsappNumber || '',
-    labels.whatsappMessage,
+    `${labels.whatsappMessage}\n${listingUrl}`,
   );
   const recommendations = useMemo(() => {
     const unique = new Map<number, Car>();

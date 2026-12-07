@@ -123,6 +123,10 @@ open its database and read the current schema. Monitor `/api/exchange-rates`
 separately for fresh reference rates. The app retains the last successful
 snapshot during a provider outage and labels fallback prices as estimates.
 
+Follow the [production operations runbook](docs/production-operations.md) for
+nightly encrypted offsite backups, monthly restore drills, and external alerts.
+The live-rate monitor uses `/api/exchange-rates?requireLive=1`.
+
 Run the backup command from the server checkout during a maintenance window.
 It briefly pauses the service and saves the Docker volume's D1 and R2 state:
 

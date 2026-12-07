@@ -1,4 +1,4 @@
-import { cars as defaultCars } from '@/components/jfcars/config';
+import { cars as defaultCars } from '@/lib/sample-cars';
 import type {
   Car,
   GalleryItem,
@@ -436,7 +436,22 @@ export async function replaceVehicles(db: D1Database, value: unknown) {
   return vehicles;
 }
 
-export async function readVehicles(db: D1Database, includeHidden = false) {
+export async function readVehicles(
+  db: D1Database,
+  includeHidden = false,
+  vehicleId?: number,
+  options?: { limit: number; includeSamples: boolean },
+) {
+  const conditions = [
+    includeHidden ? '' : publicListingCondition,
+    vehicleId === undefined ? '' : 'vehicles.id = ?',
+    options?.includeSamples === false ? 'vehicles.sample = 0' : '',
+  ].filter(Boolean);
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const limit = options ? 'LIMIT ?' : '';
+  const bindings: number[] = [];
+  if (vehicleId !== undefined) bindings.push(vehicleId);
+  if (options) bindings.push(options.limit);
   const [vehicleResult, mediaResult] = await Promise.all([
     db
       .prepare(
@@ -448,20 +463,28 @@ export async function readVehicles(db: D1Database, includeHidden = false) {
                 (SELECT listing.expires_at ${sellerListingForVehicle} ORDER BY listing.created_at DESC LIMIT 1) AS listing_expires_at,
                 (SELECT listing.sold_at ${sellerListingForVehicle} ORDER BY listing.created_at DESC LIMIT 1) AS listing_sold_at
          FROM vehicles
-         ${includeHidden ? '' : `WHERE ${publicListingCondition}`}
-         ORDER BY sort_position, id`,
+         ${where}
+         ORDER BY sort_position, id ${limit}`,
       )
-      .all<VehicleRow & { listing_expires_at: string | null; listing_sold_at: string | null }>(),
+      .bind(...bindings)
+      .all<
+        VehicleRow & {
+          listing_expires_at: string | null;
+          listing_sold_at: string | null;
+        }
+      >(),
     db
       .prepare(
         `SELECT vehicle_media.vehicle_id, vehicle_media.purpose,
                 vehicle_media.position, vehicle_media.url
          FROM vehicle_media
-         JOIN vehicles ON vehicles.id = vehicle_media.vehicle_id
-         ${includeHidden ? '' : `WHERE ${publicListingCondition}`}
+         JOIN (
+           SELECT id FROM vehicles ${where} ORDER BY sort_position, id ${limit}
+         ) AS selected ON selected.id = vehicle_media.vehicle_id
          ORDER BY vehicle_media.vehicle_id, vehicle_media.purpose,
                   vehicle_media.position`,
       )
+      .bind(...bindings)
       .all<VehicleMediaRow>(),
   ]);
   const media = new Map<number, { card?: string; gallery: string[] }>();
@@ -506,7 +529,9 @@ export async function readVehicles(db: D1Database, includeHidden = false) {
       rentable: Boolean(row.rentable),
       listedDaysAgo: row.listed_days_ago,
       dailyRate: row.daily_rate ?? undefined,
-      ...(row.listing_expires_at ? { listingExpiresAt: row.listing_expires_at } : {}),
+      ...(row.listing_expires_at
+        ? { listingExpiresAt: row.listing_expires_at }
+        : {}),
       ...(row.listing_sold_at ? { listingSoldAt: row.listing_sold_at } : {}),
       image,
       images: images.gallery.length ? images.gallery : image ? [image] : [],

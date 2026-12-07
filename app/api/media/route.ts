@@ -3,6 +3,7 @@ import { parseByteRange } from '@/lib/http-range';
 import { limitRequestBody } from '@/lib/request-body';
 import { ensureDatabase, json, requestUser, sameOrigin } from '@/lib/site-db';
 import { publicListingCondition } from '@/lib/listing-store';
+import { cardPhotoKey } from '@/lib/card-photo';
 
 type RuntimeEnv = {
   MEDIA?: R2Bucket;
@@ -20,7 +21,12 @@ const mediaTypes = {
 } as const;
 
 type MediaType = keyof typeof mediaTypes;
-type MediaPurpose = 'gallery' | 'hero' | 'hero-image' | 'vehicle' | 'seller-photo';
+type MediaPurpose =
+  | 'gallery'
+  | 'hero'
+  | 'hero-image'
+  | 'vehicle'
+  | 'seller-photo';
 
 function bucket() {
   const media = (env as unknown as RuntimeEnv).MEDIA;
@@ -166,33 +172,53 @@ async function canReadSellerPhoto(request: Request, key: string) {
   if (!key.startsWith('storefront/seller-photo/')) return true;
   const user = await requestUser(request);
   if (user?.role === 'admin') return true;
-  if (user && (await bucket().head(key))?.customMetadata?.uploadedBy === user.id)
+  if (
+    user &&
+    (await bucket().head(key))?.customMetadata?.uploadedBy === user.id
+  )
     return true;
   const db = await ensureDatabase();
   const url = `/api/media?key=${encodeURIComponent(key)}`;
-  return Boolean(await db.prepare(`SELECT 1 FROM vehicle_media JOIN vehicles
+  return Boolean(
+    await db
+      .prepare(`SELECT 1 FROM vehicle_media JOIN vehicles
     ON vehicles.id = vehicle_media.vehicle_id
     WHERE vehicle_media.url = ? AND vehicles.available = 1 AND ${publicListingCondition} LIMIT 1`)
-    .bind(url).first());
+      .bind(url)
+      .first(),
+  );
 }
 
 function mediaHeaders(object: R2Object) {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('accept-ranges', 'bytes');
-  headers.set('cache-control', object.key.startsWith('storefront/seller-photo/')
-    ? 'private, no-store' : 'public, max-age=31536000, immutable');
+  headers.set(
+    'cache-control',
+    object.key.startsWith('storefront/seller-photo/')
+      ? 'private, no-store'
+      : 'public, max-age=31536000, immutable',
+  );
   headers.set('content-disposition', 'inline');
   headers.set('etag', object.httpEtag);
   headers.set('x-content-type-options', 'nosniff');
   return headers;
 }
 
+async function selectMediaKey(url: URL, key: string) {
+  const card =
+    url.searchParams.get('size') === 'card' ? cardPhotoKey(key) : null;
+  return card && (await bucket().head(card)) ? card : key;
+}
+
 export async function GET(request: Request) {
   try {
-    const key = safeKey(new URL(request.url).searchParams.get('key'));
-    if (!key) return json({ error: 'Invalid media key' }, { status: 400 });
-    if (!(await canReadSellerPhoto(request, key))) return json({ error: 'Media not found' }, { status: 404 });
+    const url = new URL(request.url);
+    const source = safeKey(url.searchParams.get('key'));
+    if (!source) return json({ error: 'Invalid media key' }, { status: 400 });
+    if (!(await canReadSellerPhoto(request, source)))
+      return json({ error: 'Media not found' }, { status: 404 });
+    const key = await selectMediaKey(url, source);
 
     const rangeHeader = request.headers.get('range');
     if (rangeHeader) {
@@ -248,9 +274,12 @@ export async function GET(request: Request) {
 
 export async function HEAD(request: Request) {
   try {
-    const key = safeKey(new URL(request.url).searchParams.get('key'));
-    if (!key) return json({ error: 'Invalid media key' }, { status: 400 });
-    if (!(await canReadSellerPhoto(request, key))) return json({ error: 'Media not found' }, { status: 404 });
+    const url = new URL(request.url);
+    const source = safeKey(url.searchParams.get('key'));
+    if (!source) return json({ error: 'Invalid media key' }, { status: 400 });
+    if (!(await canReadSellerPhoto(request, source)))
+      return json({ error: 'Media not found' }, { status: 404 });
+    const key = await selectMediaKey(url, source);
     const object = await bucket().head(key);
     if (!object) return json({ error: 'Media not found' }, { status: 404 });
     const headers = mediaHeaders(object);
@@ -262,7 +291,8 @@ export async function HEAD(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!sameOrigin(request)) return json({ error: 'Request origin is not allowed' }, { status: 403 });
+  if (!sameOrigin(request))
+    return json({ error: 'Request origin is not allowed' }, { status: 403 });
   const uploader = await requestUser(request);
   const purpose = requestedPurpose(request);
   if (!purpose)
@@ -293,7 +323,9 @@ export async function POST(request: Request) {
   if (purpose === 'hero' && !type.startsWith('video/'))
     return json({ error: 'The hero requires a video file' }, { status: 400 });
   if (
-    (purpose === 'vehicle' || purpose === 'hero-image' || purpose === 'seller-photo') &&
+    (purpose === 'vehicle' ||
+      purpose === 'hero-image' ||
+      purpose === 'seller-photo') &&
     !type.startsWith('image/')
   )
     return json(
@@ -306,12 +338,32 @@ export async function POST(request: Request) {
       { status: 400 },
     );
 
-  const limited = limitRequestBody(request, rule.maximum);
+  const cardSource = request.headers.get('x-card-source');
+  const variantKey = cardSource ? cardPhotoKey(cardSource) : null;
+  if (
+    cardSource !== null &&
+    (!variantKey ||
+      !cardSource.startsWith(`storefront/${purpose}/`) ||
+      type !== 'image/webp')
+  ) {
+    return json(
+      { error: 'Choose a valid photo for this thumbnail' },
+      { status: 400 },
+    );
+  }
+  const limited = limitRequestBody(
+    request,
+    variantKey ? 128_000 : rule.maximum,
+  );
   if (!limited.ok)
     return json(
       {
         error:
-          limited.status === 413 ? sizeError(purpose, type) : limited.error,
+          limited.status === 413
+            ? variantKey
+              ? 'Use a thumbnail up to 128 KB'
+              : sizeError(purpose, type)
+            : limited.error,
       },
       { status: limited.status },
     );
@@ -328,29 +380,40 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (purpose === 'seller-photo') {
+    if (
+      cardSource &&
+      (await bucket().head(cardSource))?.customMetadata?.uploadedBy !==
+        uploader.id
+    ) {
+      await limited.stream.cancel('Thumbnail source not found');
+      return json({ error: 'Photo not found' }, { status: 404 });
+    }
+    if (purpose === 'seller-photo' && !variantKey) {
       const db = await ensureDatabase();
       const day = Math.floor(Date.now() / 86_400_000);
-      const counted = await db.prepare(`INSERT INTO request_limits (key, window_start, count)
+      const counted = await db
+        .prepare(`INSERT INTO request_limits (key, window_start, count)
         VALUES (?, ?, 1) ON CONFLICT(key) DO UPDATE SET
         count = CASE WHEN window_start = excluded.window_start THEN count + 1 ELSE 1 END,
         window_start = excluded.window_start
         WHERE window_start != excluded.window_start OR count < 12`)
-        .bind(`seller-photo:${uploader.id}`, day).run();
+        .bind(`seller-photo:${uploader.id}`, day)
+        .run();
       if (!counted.meta.changes) {
         await limited.stream.cancel('Seller photo limit reached');
-        return json({ error: 'Daily photo upload limit reached' }, { status: 429 });
+        return json(
+          { error: 'Daily photo upload limit reached' },
+          { status: 429 },
+        );
       }
     }
     const upload = await validateMediaStream(limited.stream, type);
     if (!upload)
       return json({ error: 'The file content is not valid' }, { status: 400 });
-    const key = `storefront/${purpose}/${Date.now()}-${crypto.randomUUID()}.${rule.extension}`;
-    // Transformed streams have an unknown length in Workers. Re-attach the
-    // validated HTTP length so R2 can ingest the body without buffering it.
-    const fixed = new FixedLengthStream(limited.declaredLength);
-    const pump = upload.pipeTo(fixed.writable);
-    const put = bucket().put(key, fixed.readable, {
+    const key =
+      variantKey ??
+      `storefront/${purpose}/${Date.now()}-${crypto.randomUUID()}.${rule.extension}`;
+    const metadata = {
       httpMetadata: {
         contentType: type,
         cacheControl: 'public, max-age=31536000, immutable',
@@ -359,18 +422,49 @@ export async function POST(request: Request) {
         originalName,
         uploadedBy: uploader.id,
       },
-    });
-    await Promise.all([pump, put]);
+    };
+    if (variantKey) {
+      // The small thumbnail has its own body limit and can be buffered for an
+      // atomic create-only write, so its immutable URL can never be overwritten.
+      const thumbnail = await new Response(upload).arrayBuffer();
+      if (thumbnail.byteLength !== limited.declaredLength)
+        return json(
+          { error: 'The uploaded file size does not match the request' },
+          { status: 400 },
+        );
+      const stored = await bucket().put(key, thumbnail, {
+        ...metadata,
+        onlyIf: { etagDoesNotMatch: '*' },
+      });
+      if (!stored)
+        return json({ error: 'Thumbnail already exists' }, { status: 409 });
+    } else {
+      // Re-attach the validated length so R2 accepts the transformed stream.
+      const fixed = new FixedLengthStream(limited.declaredLength);
+      await Promise.all([
+        upload.pipeTo(fixed.writable),
+        bucket().put(key, fixed.readable, metadata),
+      ]);
+    }
     return json({
       ok: true,
-      url: `/api/media?key=${encodeURIComponent(key)}`,
+      url: cardSource
+        ? `/api/media?key=${encodeURIComponent(cardSource)}&size=card`
+        : `/api/media?key=${encodeURIComponent(key)}`,
       type,
       mediaType: type.startsWith('video/') ? 'video' : 'image',
       bytes: limited.byteLength(),
     });
   } catch (error) {
     if (limited.limitExceeded())
-      return json({ error: sizeError(purpose, type) }, { status: 413 });
+      return json(
+        {
+          error: variantKey
+            ? 'Use a thumbnail up to 128 KB'
+            : sizeError(purpose, type),
+        },
+        { status: 413 },
+      );
     const message = error instanceof Error ? error.message : '';
     if (
       /FixedLengthStream|fixed.?length|too (?:many|few) bytes|expected .*bytes/i.test(

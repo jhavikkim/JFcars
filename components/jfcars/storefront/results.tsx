@@ -30,6 +30,7 @@ import {
 import Image from 'next/image';
 import type { Ref } from 'react';
 import type { CurrencyRates } from '@/lib/exchange-rates';
+import { cardPhotoUrl } from '@/lib/card-photo';
 import type { MarketplaceMode } from './header';
 
 export function StorefrontResults({
@@ -181,7 +182,7 @@ export function StorefrontResults({
             <article className="car-card" key={car.id}>
               <div className="photo">
                 <Image
-                  src={car.image}
+                  src={cardPhotoUrl(car.image)}
                   alt={`${car.make} ${car.model}`}
                   width={960}
                   height={600}

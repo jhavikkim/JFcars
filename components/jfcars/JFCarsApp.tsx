@@ -46,8 +46,6 @@ import {
   VEHICLE_SELLING_ENABLED,
   copy,
   galleryCopy,
-  normalizeGallery,
-  cars,
   brands,
   catalogBrands,
   money,
@@ -64,6 +62,7 @@ import {
   flowCopy,
 } from '@/components/jfcars/config';
 import { whatsappHref } from '@/lib/contact';
+import { isPageLanguage } from '@/lib/page-language';
 import { isSellerListingVisible } from '@/lib/listing-launch';
 import { sellerListingCopy } from './seller-listing-copy';
 import {
@@ -82,12 +81,16 @@ function LayerLoading({ label }: { label: string }) {
 
 export default function JFCarsApp({
   initialStorefrontContent = {},
+  initialInventory,
+  initialLanguage,
   showSamples = false,
 }: {
   initialStorefrontContent?: StorefrontContent;
+  initialInventory: Car[];
+  initialLanguage: Lang;
   showSamples?: boolean;
 }) {
-  const [lang, setLang] = useState<Lang>('en'),
+  const [lang, setLang] = useState<Lang>(initialLanguage),
     [currency, setCurrency] = useState<Currency>('XAF'),
     [query, setQuery] = useState(''),
     [body, setBody] = useState('Any'),
@@ -118,7 +121,7 @@ export default function JFCarsApp({
     [selectedCar, setSelectedCar] = useState<Car | null>(null),
     [cart, setCart] = useState<number[]>([]),
     [rentalCart, setRentalCart] = useState<number[]>([]),
-    [inventory, setInventory] = useState<Car[]>(showSamples ? cars : []),
+    [inventory, setInventory] = useState<Car[]>(initialInventory),
     [mobileFilters, setMobileFilters] = useState(false),
     [mode, setMode] = useState<MarketplaceMode>('buy'),
     [heroVisible, setHeroVisible] = useState(true),
@@ -215,7 +218,6 @@ export default function JFCarsApp({
     );
   };
 
-  const galleryItems = normalizeGallery(storefrontContent.gallery);
   const currencyCode = (
     {
       XAF: 'FCFA',
@@ -339,12 +341,8 @@ export default function JFCarsApp({
         if (value) setter(value);
       };
       const urlLang = params.get('lang');
-      const hasUrlLang =
-        urlLang === 'en' ||
-        urlLang === 'fr' ||
-        urlLang === 'es' ||
-        urlLang === 'pt';
-      if (hasUrlLang) setLang(urlLang as Lang);
+      const hasUrlLang = isPageLanguage(urlLang);
+      if (hasUrlLang) setLang(urlLang);
       const urlCurrency = params.get('currency');
       const hasUrlCurrency = isCurrency(urlCurrency);
       if (hasUrlCurrency) setCurrency(urlCurrency);
@@ -467,13 +465,14 @@ export default function JFCarsApp({
         marketplaceResult.status === 'fulfilled' &&
         Array.isArray(marketplaceResult.value.inventory)
           ? marketplaceResult.value.inventory
-          : showSamples
-            ? cars
-            : [];
+          : initialInventory;
       const requestedCarId = Number(params.get('car'));
       if (Number.isInteger(requestedCarId) && requestedCarId > 0) {
         const requestedCar = loadedInventoryForSession.find(
-          (car) => car.id === requestedCarId && !car.hidden && isSellerListingVisible(car),
+          (car) =>
+            car.id === requestedCarId &&
+            !car.hidden &&
+            isSellerListingVisible(car),
         );
         if (requestedCar) setSelectedCar(requestedCar);
       }
@@ -625,14 +624,14 @@ export default function JFCarsApp({
     return () => {
       active = false;
     };
-  }, [showSamples]);
+  }, [initialInventory]);
   useEffect(() => {
     inventoryRef.current = inventory;
     storefrontContentRef.current = storefrontContent;
     marketplaceRevisionRef.current = marketplaceRevision;
   }, [inventory, marketplaceRevision, storefrontContent]);
   useEffect(() => {
-    document.documentElement.lang = lang === 'pt' ? 'pt-AO' : lang;
+    document.documentElement.lang = lang;
     if (!persistenceReady) return;
     window.localStorage.setItem(
       'jfcars-store-v5',
@@ -973,11 +972,11 @@ export default function JFCarsApp({
       setImportRegion('Any');
     }
   };
-  const scrollToSection = (id: 'inventory' | 'gallery', showHero = true) => {
-    setHeroVisible(showHero);
+  const scrollToInventory = () => {
+    setHeroVisible(false);
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        const target = document.getElementById(id);
+        const target = document.getElementById('inventory');
         if (!target) return;
         const header = document.querySelector<HTMLElement>('.topbar');
         const top =
@@ -1019,7 +1018,7 @@ export default function JFCarsApp({
     });
     setSitePage('market');
     selectMode(next);
-    scrollToSection('inventory', false);
+    scrollToInventory();
   };
   const galleryNavigate = () => {
     pushNavigationState((params) => {
@@ -1028,7 +1027,13 @@ export default function JFCarsApp({
     });
     setSitePage('gallery');
     setGalleryFocus(true);
-    scrollToSection('gallery');
+    setHeroVisible(true);
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+    });
   };
   const informationNavigate = (page: 'about' | 'contact' | 'ebuy') => {
     pushNavigationState((params) => {
@@ -1595,24 +1600,28 @@ export default function JFCarsApp({
         </Suspense>
       )}
       {sitePage === 'gallery' && (
-        <MainGallery
-          lang={lang}
-          items={galleryItems}
-          title={
-            storefrontContent[lang]?.galleryTitle || galleryCopy[lang].title
-          }
-          description={
-            storefrontContent[lang]?.galleryDescription ||
-            galleryCopy[lang].description
-          }
-        />
+        <Suspense fallback={<LayerLoading label={loadingLabel} />}>
+          <LazyMainGallery
+            lang={lang}
+            items={storefrontContent.gallery}
+            title={
+              storefrontContent[lang]?.galleryTitle || galleryCopy[lang].title
+            }
+            description={
+              storefrontContent[lang]?.galleryDescription ||
+              galleryCopy[lang].description
+            }
+          />
+        </Suspense>
       )}
       {(sitePage === 'about' || sitePage === 'contact') && (
-        <InformationPage
-          lang={lang}
-          page={sitePage}
-          whatsappNumber={storefrontContent.whatsappNumber}
-        />
+        <Suspense fallback={<LayerLoading label={loadingLabel} />}>
+          <LazyInformationPage
+            lang={lang}
+            page={sitePage}
+            whatsappNumber={storefrontContent.whatsappNumber}
+          />
+        </Suspense>
       )}
       {VEHICLE_SELLING_ENABLED && (
         <section className="sell-band">
@@ -1848,7 +1857,6 @@ export default function JFCarsApp({
   );
 }
 
-import { InformationPage, MainGallery } from '@/components/jfcars/media';
 import {
   BrandLogo,
   InfoPanel,
@@ -1859,6 +1867,15 @@ import {
 const LazyEBuyPanel = lazy(() =>
   import('@/components/jfcars/ebuy/EBuyPanel').then(({ EBuyPanel }) => ({
     default: EBuyPanel,
+  })),
+);
+const loadMediaPages = () => import('@/components/jfcars/media');
+const LazyMainGallery = lazy(() =>
+  loadMediaPages().then(({ MainGallery }) => ({ default: MainGallery })),
+);
+const LazyInformationPage = lazy(() =>
+  loadMediaPages().then(({ InformationPage }) => ({
+    default: InformationPage,
   })),
 );
 const LazyAccountLayer = lazy(() =>

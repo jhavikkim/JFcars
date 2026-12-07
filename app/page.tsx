@@ -1,19 +1,44 @@
 import JFCarsApp from '@/components/jfcars/JFCarsApp';
-import { readStorefrontPresentation } from '@/lib/marketplace-store';
+import {
+  ensureNormalizedData,
+  readStorefrontPresentation,
+  readVehicles,
+} from '@/lib/marketplace-store';
 import { ensureDatabase } from '@/lib/site-db';
-import type { StorefrontContent } from '@/lib/marketplace/types';
+import type { Car, StorefrontContent } from '@/lib/marketplace/types';
 import { showSampleListings } from '@/lib/catalog';
+import { pageLanguage } from '@/lib/page-language';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ lang?: string }>;
+}) {
+  const language = pageLanguage((await searchParams).lang);
+  const showSamples = showSampleListings();
   let initialStorefrontContent: StorefrontContent = {};
+  let initialInventory: Car[] = [];
   try {
-    initialStorefrontContent = await readStorefrontPresentation(
-      await ensureDatabase(),
-    );
+    const db = await ensureDatabase();
+    await ensureNormalizedData(db);
+    [initialStorefrontContent, initialInventory] = await Promise.all([
+      readStorefrontPresentation(db),
+      readVehicles(db, false, undefined, {
+        limit: 24,
+        includeSamples: showSamples,
+      }),
+    ]);
   } catch {
-    // The client API remains the resilient fallback for local/offline previews.
+    // The marketplace API can still supply data after hydration.
   }
-  return <JFCarsApp initialStorefrontContent={initialStorefrontContent} showSamples={showSampleListings()} />;
+  return (
+    <JFCarsApp
+      initialLanguage={language}
+      initialInventory={initialInventory}
+      initialStorefrontContent={initialStorefrontContent}
+      showSamples={showSamples}
+    />
+  );
 }

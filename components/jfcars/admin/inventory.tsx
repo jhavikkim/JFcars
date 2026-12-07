@@ -2,12 +2,7 @@ import Image from 'next/image';
 import { useMemo, useState } from 'react';
 import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import { vehicleImageLimit } from '@/lib/storefront-content';
-import {
-  type Car,
-  cars,
-  formValue,
-  formImages,
-} from '@/components/jfcars/config';
+import { type Car, formValue, formImages } from '@/components/jfcars/config';
 import {
   galleryUploadConcurrency,
   uploadMedia,
@@ -183,7 +178,7 @@ export function useAdminInventory({
   const addCar = (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget);
-    const image = formValue(d, 'image', cars[0].image);
+    const image = formValue(d, 'image', '/og.jpg');
     const origin = formValue(d, 'origin', 'local') as 'local' | 'abroad';
     const city = formValue(d, 'city');
     const importRegion = formValue(d, 'importRegion', 'Europe') as

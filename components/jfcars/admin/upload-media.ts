@@ -15,9 +15,16 @@ type UploadedMedia = {
   mediaType: 'image' | 'video';
 };
 
-export function uploadMedia(
+type UploadPurpose =
+  | 'gallery'
+  | 'hero'
+  | 'hero-image'
+  | 'vehicle'
+  | 'seller-photo';
+
+export async function uploadMedia(
   file: File,
-  purpose: 'gallery' | 'hero' | 'hero-image' | 'vehicle' | 'seller-photo',
+  purpose: UploadPurpose,
   onProgress?: (loaded: number, total: number) => void,
 ) {
   const isVideo = file.type === 'video/mp4' || file.type === 'video/webm';
@@ -54,21 +61,54 @@ export function uploadMedia(
     );
   }
 
+  const { photo, card } = isVideo
+    ? { photo: file, card: null }
+    : await import('./resize-photo').then(({ resizePhoto }) =>
+        resizePhoto(file, purpose === 'vehicle' || purpose === 'seller-photo'),
+      );
+  const totalBytes = photo.size + (card?.size ?? 0);
+  const report = (loaded: number) =>
+    onProgress?.(Math.round((file.size * loaded) / totalBytes), file.size);
+  const uploaded = await postMedia(photo, file.name, purpose, report);
+  if (card) {
+    const sourceKey = new URL(
+      uploaded.url,
+      window.location.origin,
+    ).searchParams.get('key');
+    if (sourceKey) {
+      await postMedia(
+        card,
+        file.name,
+        purpose,
+        (loaded) => report(photo.size + loaded),
+        sourceKey,
+      ).catch(() => undefined); // The original still works if the thumbnail upload fails.
+    }
+  }
+  report(totalBytes);
+  return uploaded;
+}
+
+function postMedia(
+  file: Blob,
+  name: string,
+  purpose: UploadPurpose,
+  onProgress: (loaded: number) => void,
+  sourceKey?: string,
+) {
   return new Promise<UploadedMedia>((resolve, reject) => {
     const request = new XMLHttpRequest();
     let lastProgressReport = 0;
     request.open('POST', '/api/media');
     request.setRequestHeader('content-type', file.type);
     request.setRequestHeader('x-upload-purpose', purpose);
-    request.setRequestHeader('x-upload-name', encodeURIComponent(file.name));
+    request.setRequestHeader('x-upload-name', encodeURIComponent(name));
+    if (sourceKey) request.setRequestHeader('x-card-source', sourceKey);
     request.upload.addEventListener('progress', (event) => {
       const now = performance.now();
       if (now - lastProgressReport >= 120 || event.loaded >= file.size) {
         lastProgressReport = now;
-        onProgress?.(
-          event.loaded,
-          event.lengthComputable ? event.total : file.size,
-        );
+        onProgress(event.loaded);
       }
     });
     request.addEventListener('load', () => {
@@ -89,7 +129,7 @@ export function uploadMedia(
         result = null;
       }
       if (request.status >= 200 && request.status < 300 && result?.url) {
-        onProgress?.(file.size, file.size);
+        onProgress(file.size);
         resolve({
           url: result.url,
           type: result.type || file.type,

@@ -12,15 +12,17 @@ umask 077
 [[ "$(docker compose ps --status running --services web)" == 'web' ]] ||
   { echo "Start JFcars before taking a backup." >&2; exit 2; }
 
-docker compose stop web
 temp_archive=''
 cleanup() {
+  local status=$?
   if [[ -n "$temp_archive" ]]; then rm -f -- "$temp_archive"; fi
-  docker compose start web
+  if ! docker compose start web; then status=1; fi
+  exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+docker compose stop web
 temp_archive=$(mktemp "${archive}.part.XXXXXX")
 docker compose run --rm -T --no-deps --entrypoint tar web -C /app/.wrangler -czf - state > "$temp_archive"
 tar -tzf "$temp_archive" >/dev/null

@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { defaultGalleryItems, normalizeGallery } from '../gallery-content';
 import { useState } from 'react';
 import { Check, Upload } from 'lucide-react';
 import {
@@ -12,8 +13,6 @@ import {
   galleryCopy,
   defaultHeroImage,
   defaultHeroVideo,
-  defaultGalleryItems,
-  normalizeGallery,
 } from '@/components/jfcars/config';
 import { normalizeWhatsAppNumber } from '@/lib/contact';
 import { uploadMedia } from './upload-media';

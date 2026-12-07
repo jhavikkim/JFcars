@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Lang, SellerListings } from '@/lib/marketplace/types';
 import { sellerListingCopy } from './seller-listing-copy';
+import { carPagePath } from '@/lib/car-links';
 import { requestJson } from './request-json';
 
 export function SellerListingsPanel({
@@ -99,9 +100,7 @@ export function SellerListingsPanel({
             {active && (
               <div className="operations-actions seller-listing-actions">
                 {visible && (
-                  <a href={`/?lang=${lang}&car=${item.car.id}`}>
-                    {labels.live}
-                  </a>
+                  <a href={carPagePath(item.car.id, lang)}>{labels.live}</a>
                 )}
                 {item.canRenew && (
                   <button

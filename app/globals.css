@@ -7706,6 +7706,47 @@ footer .logo {
 .policy-page h2 { margin-bottom: 0.35rem; font-size: 1.25rem; }
 .policy-page section { margin-bottom: 1.5rem; }
 .policy-page a { text-decoration: underline; text-underline-offset: 0.2em; }
+.car-page {
+  width: min(100% - 2rem, 72rem);
+  margin: 2rem auto 3rem;
+}
+.car-page-back, .car-page-details-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.car-page-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: clamp(1rem, 4vw, 3rem);
+  align-items: start;
+}
+.car-page-photo {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+  border-radius: 0.75rem;
+  background: #eeebe4;
+}
+.car-page-detail > * + * { margin-top: 0.75rem; }
+.car-page-detail h1 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.1; }
+.car-page-price { color: var(--coral); font-weight: 800; font-size: 1.5rem; }
+.car-page-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.car-page-actions :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--forest);
+  color: white;
+}
+@media (max-width: 760px) {
+  .car-page-layout { grid-template-columns: minmax(0, 1fr); }
+}
 .sell-form-grid .listing-photo-confirm {
   display: flex;
   align-items: start;
