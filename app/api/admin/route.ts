@@ -9,6 +9,7 @@ import {
   readOrders,
 } from '@/lib/marketplace-store';
 import { readJsonObject } from '@/lib/request-body';
+import { readListingLaunchMetrics } from '@/lib/listing-store';
 import { VEHICLE_SELLING_ENABLED } from '@/components/jfcars/config';
 
 export const dynamic = 'force-dynamic';
@@ -21,10 +22,11 @@ export async function GET(request: Request) {
     await ensureNormalizedData(db);
     const view = new URL(request.url).searchParams.get('view');
     if (view === 'accounts') {
-      const result = await db.prepare(`SELECT id, name, email, role, disabled,
+      const result = await db.prepare(`SELECT id, name, email, role, disabled, dealer_verified,
         email_verified_at FROM auth_users ORDER BY email LIMIT 100`).all();
       return json({ accounts: result.results });
     }
+    if (view === 'listing-metrics') return json(await readListingLaunchMetrics(db));
     if (view === 'archive') {
       const result = await db.prepare(`SELECT id, part AS title, archived_at, 'part' AS kind
         FROM part_requests WHERE archived_at IS NOT NULL
@@ -61,6 +63,16 @@ export async function POST(request: Request) {
   try {
     const db = await ensureDatabase();
     await ensureNormalizedData(db);
+    if (action === 'dealer-verification') {
+      if (typeof body.verified !== 'boolean')
+        return json({ error: 'Invalid dealership status.' }, { status: 400 });
+      const result = await db.prepare(`UPDATE auth_users SET dealer_verified = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND disabled = 0 AND email_verified_at IS NOT NULL`)
+        .bind(Number(body.verified), id).run();
+      return result.meta.changes
+        ? json({ ok: true })
+        : json({ error: 'Only verified, enabled accounts can be approved as dealers.' }, { status: 409 });
+    }
     if (action === 'account-update') {
       const role = body.role;
       const disabled = body.disabled;

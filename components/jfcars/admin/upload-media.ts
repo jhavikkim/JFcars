@@ -17,7 +17,7 @@ type UploadedMedia = {
 
 export function uploadMedia(
   file: File,
-  purpose: 'gallery' | 'hero' | 'hero-image' | 'vehicle',
+  purpose: 'gallery' | 'hero' | 'hero-image' | 'vehicle' | 'seller-photo',
   onProgress?: (loaded: number, total: number) => void,
 ) {
   const isVideo = file.type === 'video/mp4' || file.type === 'video/webm';

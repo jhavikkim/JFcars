@@ -7706,6 +7706,23 @@ footer .logo {
 .policy-page h2 { margin-bottom: 0.35rem; font-size: 1.25rem; }
 .policy-page section { margin-bottom: 1.5rem; }
 .policy-page a { text-decoration: underline; text-underline-offset: 0.2em; }
+.sell-form-grid .listing-photo-confirm {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+}
+.listing-photo-confirm input { width: auto; margin-top: 0.2rem; }
+.seller-listing-actions { align-items: center; margin-block: 0.5rem; }
+.seller-listing-actions :is(button, a) {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.listing-metrics > * + * { margin-top: 0.5rem; }
+.listing-metrics-table { overflow-x: auto; }
+.listing-metrics-table th,
+.listing-metrics-table td { padding: 0.5rem; text-align: left; }
 .operations-card :is(button, summary), .operations-form button { cursor: pointer; }
 .operations-card :is(p, li) { white-space: pre-wrap; }
 @media (max-width: 560px) {
@@ -7743,6 +7760,12 @@ dialog[open].site-photo-viewer {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+}
+.gallery-viewer-media {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 .gallery-viewer-stage > video,
 .gallery-viewer-photo,
@@ -7789,6 +7812,8 @@ dialog[open].site-photo-viewer {
   display: none;
 }
 .gallery-viewer-options {
+  position: absolute;
+  inset: auto 0 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -7803,7 +7828,7 @@ dialog[open].site-photo-viewer {
   padding-inline: 8px;
   border: 1px solid #ffffff40;
   border-radius: 8px;
-  background: #ffffff12;
+  background: #102c28ed;
   color: white;
   font-size: 13px;
   text-decoration: none;
@@ -7820,7 +7845,7 @@ dialog[open].site-photo-viewer {
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  touch-action: none;
+  touch-action: pan-x;
   user-select: none;
   cursor: grab;
   padding: 2px 6px 6px;
@@ -7847,6 +7872,27 @@ dialog[open].site-photo-viewer {
   object-fit: cover;
 }
 @media (max-width: 760px) {
+  .site-photo-viewer figure {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .site-photo-viewer .viewer-arrow {
+    position: absolute;
+    z-index: 1;
+    top: 40%;
+    width: 44px;
+    height: 44px;
+    background: #102c28cf;
+  }
+  .site-photo-viewer .viewer-arrow.prev {
+    left: max(8px, env(safe-area-inset-left));
+  }
+  .site-photo-viewer .viewer-arrow.next {
+    right: max(8px, env(safe-area-inset-right));
+  }
+  .site-photo-viewer figcaption {
+    padding-inline: 8px;
+  }
   .gallery-viewer-thumbnails > button {
     width: 70px;
     height: 56px;

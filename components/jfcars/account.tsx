@@ -1,6 +1,8 @@
 'use client';
 
 import Image from 'next/image';
+import { SellerListingsPanel } from './seller-listings';
+import { sellerListingCopy } from './seller-listing-copy';
 import { useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -76,6 +78,8 @@ export function AccountLayer({
   onCurrencyChange,
   onLanguageChange,
   verificationStatus,
+  customerListings,
+  onListingChange,
 }: {
   panel: 'auth' | 'cart' | 'profile';
   close: () => void;
@@ -99,8 +103,10 @@ export function AccountLayer({
   onCurrencyChange: (currency: Currency) => void;
   onLanguageChange: (language: Lang) => void;
   verificationStatus?: 'success' | 'invalid' | null;
+  customerListings?: boolean;
+  onListingChange: () => void;
 }) {
-  const [profileTab, setProfileTab] = useState('overview');
+  const [profileTab, setProfileTab] = useState(customerListings ? 'listings' : 'overview');
   const [notice, setNotice] = useState('');
   const [checkoutDone, setCheckoutDone] = useState(false);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -851,6 +857,7 @@ export function AccountLayer({
                 ['overview', p.tabs[0], User],
                 ['orders', p.tabs[1], Package],
                 ['rentals', p.tabs[2], CalendarDays],
+                ['listings', sellerListingCopy[lang].listings, ShoppingBag],
                 ['settings', p.tabs[3], Settings],
               ].map(([id, label, Icon]) => (
                 <button
@@ -864,6 +871,7 @@ export function AccountLayer({
               ))}
             </nav>
             <div className="profile-content">
+              {profileTab === 'listings' && <SellerListingsPanel lang={lang} onChange={onListingChange} />}
               {profileTab === 'overview' && (
                 <>
                   <h3>{p.glance}</h3>

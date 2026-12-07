@@ -22,6 +22,8 @@ import {
 } from '@/lib/storefront-content';
 import type { Car } from '@/lib/marketplace/types';
 import { VEHICLE_SELLING_ENABLED } from '@/components/jfcars/config';
+import { normalizeChassisNumber } from '@/lib/listing-launch';
+import { publicListingCondition, recordListingEvent } from '@/lib/listing-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,15 +65,23 @@ const safeNumber = (value: unknown, fallback = 0) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
 };
-const safeUrl = (value: unknown) => {
+async function sellerPhotoUrl(value: unknown, userId: string) {
   const text = safeText(value, 1000);
   try {
+    if (text.startsWith('/api/media?')) {
+      const key = new URL(text, 'https://jfcars.invalid').searchParams.get('key') || '';
+      if (!/^storefront\/seller-photo\/[a-z0-9-]+\.(jpg|png|webp|avif)$/i.test(key)) return '';
+      const media = (env as { MEDIA?: R2Bucket }).MEDIA;
+      const object = await media?.head(key);
+      return object?.customMetadata?.uploadedBy === userId
+        ? `/api/media?key=${encodeURIComponent(key)}` : '';
+    }
     const url = new URL(text);
-    return url.protocol === 'https:' ? url.toString() : '';
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : '';
   } catch {
     return '';
   }
-};
+}
 const validEmail = isValidEmailAddress;
 const validPhone = (value: string) => Boolean(normalizePhoneNumber(value));
 async function rateLimited(
@@ -264,6 +274,8 @@ export async function POST(request: Request) {
           ? 15
           : action === 'seller-inquiry'
             ? 30
+            : action === 'listing-event'
+              ? 120
             : 0;
     if (
       publicLimit &&
@@ -345,38 +357,76 @@ export async function POST(request: Request) {
       return json({ ok: true, item });
     }
 
+    if (action === 'listing-event') {
+      const carId = body.carId;
+      const event = body.event;
+      if (typeof carId !== 'number' || !Number.isSafeInteger(carId) || carId <= 0 ||
+          (event !== 'view' && event !== 'whatsapp'))
+        return json({ error: 'Invalid listing event' }, { status: 400 });
+      if (!adminRequest) {
+        const owner = userId && await db.prepare(`SELECT 1 FROM sell_request_details AS d
+          JOIN sell_requests AS r ON r.id = d.request_id
+          WHERE d.vehicle_id = ? AND r.user_id = ? AND r.status = 'Accepted'`)
+          .bind(carId, userId).first();
+        if (!owner) await recordListingEvent(db, carId, event);
+      }
+      return json({ ok: true });
+    }
+
     if (action === 'seller-inquiry') {
       const payload = body.payload as Record<string, unknown>;
       const item = {
         id: crypto.randomUUID(),
         carId: Math.round(safeNumber(payload?.carId, -1)),
         customer: safeText(payload?.customer, 100),
-        phone: safeText(payload?.phone, 60),
+        phone: normalizePhoneNumber(safeText(payload?.phone, 60)).replace(/[^+\d]/g, ''),
         message: safeText(payload?.message, 1000),
       };
-      if (!item.customer || !item.phone || item.carId < 0)
+      if (!item.customer || !validPhone(item.phone) || !Number.isSafeInteger(item.carId) || item.carId <= 0)
         return json({ error: 'Contact details are required' }, { status: 400 });
-      await db
+      const saved = await db
         .prepare(
           `INSERT INTO seller_inquiries
            (id, user_id, car_id, customer, phone, message)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+           SELECT ?, ?, id, ?, ?, ? FROM vehicles
+           WHERE id = ? AND available = 1 AND (? = 1 OR sample = 0)
+           AND ${publicListingCondition}
+           AND NOT EXISTS (
+             SELECT 1 FROM seller_inquiries AS existing
+             WHERE existing.car_id = vehicles.id AND existing.phone = ?
+               AND existing.created_at >= datetime('now', '-1 day')
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM sell_request_details AS detail
+             JOIN sell_requests AS listing ON listing.id = detail.request_id
+             WHERE detail.vehicle_id = vehicles.id AND listing.status = 'Accepted'
+             AND listing.user_id = ?
+           )`,
         )
         .bind(
           item.id,
           userId,
-          item.carId,
           item.customer,
           item.phone,
           item.message,
+          item.carId,
+          Number(showSampleListings()),
+          item.phone,
+          userId,
         )
         .run();
+      if (!saved.meta.changes)
+        return json({ error: 'This listing is unavailable or you recently contacted this seller' }, { status: 409 });
       return json({ ok: true, item });
     }
 
     if (action === 'sell-request') {
       if (!userId) return json({ error: 'Sign in to submit a listing' }, { status: 401 });
       const payload = body.payload as Record<string, unknown>;
+      const sellerType = payload?.sellerType === 'Dealer' ? 'Dealer' : 'Private';
+      const chassisNumber = normalizeChassisNumber(payload?.chassisNumber);
+      if (!chassisNumber || payload?.ownPhotos !== true)
+        return json({ error: 'Enter the chassis number and confirm actual vehicle photos', code: 'listing_evidence' }, { status: 400 });
       const origin = payload?.origin === 'abroad' ? 'abroad' : 'local';
       const requestedRegion = safeText(payload?.importRegion);
       const importRegion: NonNullable<Car['importRegion']> = [
@@ -388,12 +438,12 @@ export async function POST(request: Request) {
         : 'Europe';
       const country = safeText(payload?.country, 80);
       const city = safeText(payload?.city, 80);
-      const image = safeUrl(payload?.image);
+      const image = await sellerPhotoUrl(payload?.image, userId);
+      if (!image)
+        return json({ error: 'Supply an actual vehicle photo', code: 'listing_evidence' }, { status: 400 });
       const extraImages = Array.isArray(payload?.images)
-        ? payload.images
-            .map(safeUrl)
-            .filter(Boolean)
-            .slice(0, vehicleImageLimit)
+        ? (await Promise.all(payload.images.slice(0, vehicleImageLimit)
+            .map((url) => sellerPhotoUrl(url, userId)))).filter(Boolean)
         : [];
       const car: Car = {
         id: Date.now() + Math.floor(Math.random() * 1000),
@@ -410,7 +460,7 @@ export async function POST(request: Request) {
         importRegion: origin === 'abroad' ? importRegion : undefined,
         location: origin === 'abroad' ? importRegion : city,
         engineLitres: Math.max(0, safeNumber(payload?.engineLitres)),
-        sellerType: 'Private',
+        sellerType,
         verified: false,
         available: true,
         listedDaysAgo: 0,
@@ -448,7 +498,9 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       const requestId = crypto.randomUUID();
-      const storedCar = await createSellRequest(db, requestId, userId, car);
+      const storedCar = await createSellRequest(db, requestId, userId, car, chassisNumber);
+      if (!storedCar)
+        return json({ error: 'Listing limit reached or dealership is not verified', code: 'listing_limit' }, { status: 409 });
       return json({
         ok: true,
         item: storedCar,

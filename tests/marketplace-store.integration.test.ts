@@ -20,6 +20,7 @@ import {
   saveAccountState,
 } from '../lib/marketplace-store';
 import type { Car } from '../lib/marketplace/types';
+import { recordListingEvent, readListingLaunchMetrics } from '../lib/listing-store';
 
 const migrations = [
   '0000_jfcars_marketplace.sql',
@@ -33,6 +34,7 @@ const migrations = [
   '0008_shallow_bucky.sql',
   '0009_email_verification.sql',
   '0010_certain_green_goblin.sql',
+  '0011_lucky_pete_wisdom.sql',
 ];
 
 async function applyMigrations(db: D1Database, names: string[]) {
@@ -209,7 +211,7 @@ void test('legacy account, order, and seller data backfills idempotently', async
             .first<{ count: number }>()
         )?.count || 0,
       );
-    assert.equal(await count('data_migrations'), 4);
+    assert.equal(await count('data_migrations'), 5);
     assert.equal(await count('user_profiles'), 1);
     assert.equal(await count('user_vehicle_lists'), 2);
     assert.equal(await count('order_items'), 1);
@@ -555,6 +557,48 @@ void test('accepting a seller request advances the marketplace revision', async 
       (await readVehicles(db, true)).map((car) => car.id),
       [902],
     );
+  } finally {
+    await dispose();
+  }
+});
+
+void test('launch listings enforce private reservations and only count visible listing activity', async () => {
+  const { db, dispose } = await database();
+  const car = (id: number) => ({ ...validCar(id), sellerType: 'Private' as const });
+  try {
+    await ensureNormalizedData(db);
+    const submissions = await Promise.all([
+      createSellRequest(db, 'a', 'private-seller', car(902), 'TESTCHASSIS001'),
+      createSellRequest(db, 'b', 'private-seller', car(903), 'TESTCHASSIS002'),
+      createSellRequest(db, 'c', 'private-seller', car(904), 'TESTCHASSIS003'),
+    ]);
+    assert.equal(submissions.filter(Boolean).length, 2);
+    assert.equal(await createSellRequest(db, 'dealer', 'private-seller',
+      { ...car(905), sellerType: 'Dealer' }, 'TESTCHASSIS004'), null);
+    const requests = await readSellRequests(db, { ownerId: 'private-seller' });
+    assert.equal(requests.length, 2);
+    assert.deepEqual(await readSellRequests(db, { ownerId: 'different-seller' }), []);
+    const request = requests[0];
+    assert.ok(request?.chassisNumber);
+    assert.ok(await acceptSellRequest(db, request.id));
+    const [published] = await readSellRequests(db, { requestId: request.id });
+    assert.ok(published.firstPublishedAt);
+    assert.ok(published.expiresAt);
+    await recordListingEvent(db, request.car.id, 'view');
+    await recordListingEvent(db, request.car.id, 'whatsapp');
+    const [withMetrics] = await readSellRequests(db, { requestId: request.id });
+    assert.equal(withMetrics.views, 1);
+    assert.equal(withMetrics.whatsappClicks, 1);
+    await db.prepare("UPDATE sell_requests SET expires_at = datetime('now', '-1 minute') WHERE id = ?")
+      .bind(request.id).run();
+    await recordListingEvent(db, request.car.id, 'view');
+    assert.equal((await readVehicles(db)).some((item) => item.id === request.car.id), false);
+    assert.equal((await readVehicles(db, true)).some((item) => item.id === request.car.id), true);
+    const [expired] = await readSellRequests(db, { requestId: request.id });
+    assert.equal(expired.views, 1);
+    assert.equal(expired.canRenew, true);
+    assert.equal((await readListingLaunchMetrics(db)).totals.active_listings, 0);
+    assert.ok(await createSellRequest(db, 'replacement', 'private-seller', car(906), 'TESTCHASSIS005'));
   } finally {
     await dispose();
   }

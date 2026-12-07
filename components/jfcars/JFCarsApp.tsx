@@ -64,6 +64,8 @@ import {
   flowCopy,
 } from '@/components/jfcars/config';
 import { whatsappHref } from '@/lib/contact';
+import { isSellerListingVisible } from '@/lib/listing-launch';
+import { sellerListingCopy } from './seller-listing-copy';
 import {
   isExchangeRateSnapshot,
   type ExchangeRateSnapshot,
@@ -150,6 +152,7 @@ export default function JFCarsApp({
     [userOrders, setUserOrders] = useState<OrderRecord[]>([]),
     [orders, setOrders] = useState<OrderRecord[]>([]),
     [sellOpen, setSellOpen] = useState(false),
+    [openSellerListings, setOpenSellerListings] = useState(false),
     [infoTopic, setInfoTopic] = useState<'help' | null>(null),
     [persistenceReady, setPersistenceReady] = useState(false);
   const [exchangeRateSnapshot, setExchangeRateSnapshot] =
@@ -470,7 +473,7 @@ export default function JFCarsApp({
       const requestedCarId = Number(params.get('car'));
       if (Number.isInteger(requestedCarId) && requestedCarId > 0) {
         const requestedCar = loadedInventoryForSession.find(
-          (car) => car.id === requestedCarId && !car.hidden,
+          (car) => car.id === requestedCarId && !car.hidden && isSellerListingVisible(car),
         );
         if (requestedCar) setSelectedCar(requestedCar);
       }
@@ -818,7 +821,7 @@ export default function JFCarsApp({
   const filtered = useMemo(() => {
     let r = modeInventory.filter(
       (c) =>
-        !c.hidden &&
+        !c.hidden && isSellerListingVisible(c) &&
         (brand === 'All' ||
           c.make.toLowerCase().includes(brand.toLowerCase())) &&
         (model === 'All' || c.model === model) &&
@@ -1616,7 +1619,7 @@ export default function JFCarsApp({
           <div>
             <p>{f.sellEyebrow}</p>
             <h2>{t.sellCta}</h2>
-            <span>{t.sellSub}</span>
+            <span>{sellerListingCopy[lang].launch}</span>
           </div>
           <button onClick={() => (user ? setSellOpen(true) : setPanel('auth'))}>
             {t.start}
@@ -1724,7 +1727,10 @@ export default function JFCarsApp({
         <Suspense fallback={<LayerLoading label={loadingLabel} />}>
           <LazyAccountLayer
             panel={panel}
-            close={() => setPanel(null)}
+            close={() => {
+              setOpenSellerListings(false);
+              setPanel(null);
+            }}
             goAuth={() => setPanel('auth')}
             user={user}
             setUser={setUser}
@@ -1747,6 +1753,15 @@ export default function JFCarsApp({
             onCurrencyChange={changeCurrency}
             onLanguageChange={changeLanguage}
             verificationStatus={verificationStatus}
+            customerListings={openSellerListings}
+            onListingChange={() => {
+              void fetch('/api/marketplace', { cache: 'no-store' })
+                .then((response) => response.ok ? response.json() as Promise<{ inventory?: Car[] }> : null)
+                .then((data) => {
+                  if (Array.isArray(data?.inventory)) setInventory(data.inventory);
+                })
+                .catch(() => undefined);
+            }}
           />
         </Suspense>
       )}{' '}
@@ -1790,21 +1805,10 @@ export default function JFCarsApp({
         <SellCarPanel
           lang={lang}
           close={() => setSellOpen(false)}
-          onSubmit={async (car) => {
-            try {
-              const response = await fetch('/api/marketplace', {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({
-                  action: 'sell-request',
-                  payload: car,
-                }),
-              });
-              if (!response.ok) return false;
-              return true;
-            } catch {
-              return false;
-            }
+          onManage={() => {
+            setSellOpen(false);
+            setOpenSellerListings(true);
+            setPanel('profile');
           }}
         />
       )}

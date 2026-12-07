@@ -208,8 +208,11 @@ Passwords are derived with PBKDF2-SHA-256 using a unique random salt and
 only its SHA-256 token digest is stored in `auth_sessions`. Sessions expire
 after 30 days. A new account must consume a one-time email verification link
 within 60 minutes before a session can be created. Only the SHA-256 digest of
-that link token is stored. New accounts always receive the `user` role and an
-existing administrator promotes an owner explicitly in D1.
+that link token is stored. New accounts start with the `user` role. On sign-in,
+JFcars promotes verified accounts to `admin` when their email address appears
+in the server's comma-separated `JFCARS_ADMIN_EMAILS` list. Administrators can
+also manage other verified accounts under **Admin → User accounts**. See the
+[README](../README.md#docker-deployment) for setup and revocation steps.
 
 ## Supporting and transition tables
 

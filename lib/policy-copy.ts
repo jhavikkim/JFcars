@@ -5,6 +5,10 @@ export const policyCopy = {
     back: 'Back to JFcars',
     terms: [
       [
+        'Seller listings during launch',
+        'Private sellers and verified dealers can publish standard listings free during launch. Private sellers can have up to two live or pending listings. JFcars reviews the vehicle’s chassis number and actual photos before publishing. Listings run for 60 days and can be renewed by confirming availability. If listing fees are introduced, we will give at least 30 days’ notice, honour the full term of existing listings, and offer early sellers one free renewal. JFcars takes no commission on ordinary marketplace vehicle sales.',
+      ],
+      [
         'JFcars and your account',
         'JFcars is a Justandfun project. Use accurate contact and listing information and keep your account credentials private.',
       ],
@@ -36,7 +40,7 @@ export const policyCopy = {
       ],
       [
         'How we use it',
-        'We use this information to verify accounts, protect sign-in, respond to enquiries, manage listings, prepare quotes, and arrange purchases and deliveries. We also use contact details to send account and request updates. We use the connecting IP address to help limit abuse.',
+        'We use this information to verify accounts, protect sign-in, respond to enquiries, manage listings, prepare quotes, and arrange purchases and deliveries. We also use contact details to send account and request updates. We use the connecting IP address to help limit abuse. We count listing views, enquiries and WhatsApp clicks to measure listing performance. Chassis numbers submitted with a vehicle listing are available to JFcars review staff.',
       ],
       [
         'Who receives information',
@@ -59,6 +63,10 @@ export const policyCopy = {
   fr: {
     back: 'Retour à JFcars',
     terms: [
+      [
+        'Annonces vendeurs pendant le lancement',
+        'Les particuliers et les professionnels vérifiés publient gratuitement des annonces standard pendant le lancement. Les particuliers peuvent avoir deux annonces publiées ou en attente. JFcars vérifie le numéro de châssis et les photos réelles avant publication. Une annonce dure 60 jours et peut être renouvelée en confirmant la disponibilité. Si des frais sont introduits, nous préviendrons au moins 30 jours à l’avance, respecterons la durée des annonces existantes et offrirons un renouvellement gratuit aux premiers vendeurs. JFcars ne prélève aucune commission sur les ventes ordinaires de véhicules de la place de marché.',
+      ],
       [
         'JFcars et votre compte',
         'JFcars est un projet de Justandfun. Fournissez des coordonnées et des informations d’annonce exactes et gardez vos identifiants confidentiels.',
@@ -91,7 +99,7 @@ export const policyCopy = {
       ],
       [
         'Utilisation des données',
-        'Nous utilisons ces informations pour vérifier les comptes, protéger les connexions, répondre aux demandes, gérer les annonces, établir des devis et organiser les achats et livraisons. Vos coordonnées servent aussi à vous informer au sujet de votre compte et de vos demandes. Nous utilisons l’adresse IP de connexion pour limiter les abus.',
+        'Nous utilisons ces informations pour vérifier les comptes, protéger les connexions, répondre aux demandes, gérer les annonces, établir des devis et organiser les achats et livraisons. Vos coordonnées servent aussi à vous informer au sujet de votre compte et de vos demandes. Nous utilisons l’adresse IP de connexion pour limiter les abus. Nous comptons les vues, les demandes et les clics WhatsApp pour mesurer les résultats des annonces. Les numéros de châssis transmis sont accessibles à l’équipe de vérification de JFcars.',
       ],
       [
         'Destinataires des données',
@@ -114,6 +122,10 @@ export const policyCopy = {
   es: {
     back: 'Volver a JFcars',
     terms: [
+      [
+        'Anuncios durante el lanzamiento',
+        'Los particulares y profesionales verificados pueden publicar anuncios estándar gratis durante el lanzamiento. Los particulares pueden tener hasta dos anuncios publicados o pendientes. JFcars revisa el número de chasis y las fotos reales antes de publicar. Cada anuncio dura 60 días y puede renovarse al confirmar la disponibilidad. Si se introducen tarifas, avisaremos con al menos 30 días de antelación, respetaremos la duración de los anuncios existentes y ofreceremos una renovación gratis a los primeros vendedores. JFcars no cobra comisión por las ventas ordinarias de vehículos del mercado.',
+      ],
       [
         'JFcars y tu cuenta',
         'JFcars es un proyecto de Justandfun. Facilita datos de contacto y de anuncios correctos y mantén tus credenciales en privado.',
@@ -146,7 +158,7 @@ export const policyCopy = {
       ],
       [
         'Cómo usamos la información',
-        'Usamos la información para verificar cuentas, proteger el acceso, responder consultas, gestionar anuncios, preparar presupuestos y organizar compras y entregas. También usamos tus datos de contacto para enviarte novedades sobre tu cuenta y solicitudes. Usamos la dirección IP de conexión para limitar el abuso.',
+        'Usamos la información para verificar cuentas, proteger el acceso, responder consultas, gestionar anuncios, preparar presupuestos y organizar compras y entregas. También usamos tus datos de contacto para enviarte novedades sobre tu cuenta y solicitudes. Usamos la dirección IP de conexión para limitar el abuso. Contamos las visitas, las consultas y los clics en WhatsApp para medir el rendimiento de los anuncios. El equipo de revisión de JFcars puede consultar los números de chasis enviados.',
       ],
       [
         'Quién recibe la información',
@@ -169,6 +181,10 @@ export const policyCopy = {
   pt: {
     back: 'Voltar à JFcars',
     terms: [
+      [
+        'Anúncios de vendedores durante o lançamento',
+        'Os particulares e profissionais verificados podem publicar anúncios padrão gratuitos durante o lançamento. Os particulares podem ter até dois anúncios publicados ou em análise. A JFcars verifica o número de chassis e as fotografias reais antes de publicar. Os anúncios duram 60 dias e podem ser renovados mediante confirmação de disponibilidade. Se forem introduzidas taxas, avisaremos com pelo menos 30 dias de antecedência, respeitaremos a duração dos anúncios existentes e ofereceremos uma renovação gratuita aos primeiros vendedores. A JFcars não cobra comissão nas vendas normais de veículos no mercado.',
+      ],
       [
         'JFcars e a sua conta',
         'A JFcars é um projeto da Justandfun. Forneça contactos e dados de anúncios corretos e mantenha as suas credenciais privadas.',
@@ -201,7 +217,7 @@ export const policyCopy = {
       ],
       [
         'Como usamos as informações',
-        'Usamos os dados para verificar contas, proteger o início de sessão, responder a consultas, gerir anúncios, preparar orçamentos e organizar compras e entregas. Também usamos os contactos para enviar atualizações sobre a conta e os pedidos. Usamos o endereço IP da ligação para limitar abusos.',
+        'Usamos os dados para verificar contas, proteger o início de sessão, responder a consultas, gerir anúncios, preparar orçamentos e organizar compras e entregas. Também usamos os contactos para enviar atualizações sobre a conta e os pedidos. Usamos o endereço IP da ligação para limitar abusos. Contamos visualizações, pedidos e cliques no WhatsApp para medir o desempenho dos anúncios. A equipa de revisão da JFcars pode consultar os números de chassis enviados.',
       ],
       [
         'Quem recebe as informações',

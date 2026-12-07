@@ -99,6 +99,21 @@ administrator switch or development administrator shortcut.
 
 ## Production checks and recovery
 
+Standard vehicle listings are free during launch. Verified private accounts
+may have two live or pending listings. Staff can approve a dealer account in
+**Admin → User accounts**, and review the chassis number and actual photos
+in **Admin → Seller listings** before publishing.
+
+New listings run for 60 days from publication. Existing live seller listings
+receive 60 days from the launch update. Sellers can renew in the final seven
+days or after expiry, or mark a listing sold from **My account → My listings**.
+Separate shop inventory entered directly by staff has its own availability settings.
+
+The seller listings admin tab shows views, WhatsApp clicks, and submitted
+enquiries separately. Monthly results show the share of new listings that
+received an enquiry within 14 days. Archived enquiries and enquiries from
+the listing owner do not count toward that share.
+
 Set the international business number in **Admin → Site content** or
 `JFCARS_WHATSAPP_NUMBER`. Public listings exclude samples by default. Add
 verified inventory in Admin before launching the storefront.

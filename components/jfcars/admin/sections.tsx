@@ -299,7 +299,12 @@ export function AdminSellerListings({
               {request.car.make} {request.car.model} ·{' '}
               {carPlace(request.car, 'en')} · {money(request.car.price, 'en')}
             </b>
-            <small>{request.status}</small>
+            <small>{request.soldAt ? 'Sold' : request.removed ? 'Removed' : request.expired ? 'Expired' : request.status}</small>
+            <small>{request.car.sellerType} · Chassis: {request.chassisNumber || 'Not provided'}</small>
+            {request.expiresAt && <small>Expires {request.expiresAt.slice(0, 10)}</small>}
+            {request.status === 'Accepted' && (
+              <small>{request.views ?? 0} views · {request.inquiries ?? 0} enquiries · {request.whatsappClicks ?? 0} WhatsApp clicks</small>
+            )}
             {request.sellerEmail && (
               <a href={mailtoHref(request.sellerEmail)}>
                 {request.sellerEmail}

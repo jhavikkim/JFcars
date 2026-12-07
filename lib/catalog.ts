@@ -17,7 +17,7 @@ export type ServerCatalogCar = {
 
 export async function loadServerCatalog(db: D1Database) {
   await ensureNormalizedData(db);
-  const vehicles = await readVehicles(db, true);
+  const vehicles = await readVehicles(db);
   return showSampleListings() ? vehicles : vehicles.filter((vehicle) => !vehicle.sample);
 }
 

@@ -26,6 +26,7 @@ import {
 } from '@/components/jfcars/config';
 import { useDialog } from '@/components/jfcars/useDialog';
 import { AdminRecords } from './admin/records';
+import { AdminListingMetrics } from './admin/listing-metrics';
 import { EBuyPanel } from './ebuy/EBuyPanel';
 import { AdminStorefrontContent } from './admin/storefront-content';
 import { useAdminInventory } from './admin/inventory';
@@ -343,10 +344,10 @@ export function AdminPanel({
               />
             )}
             {VEHICLE_SELLING_ENABLED && tab === 'seller-listings' && (
-              <AdminSellerListings
-                sellRequests={sellRequests}
-                reviewSellRequest={reviewSellRequest}
-              />
+              <>
+                <AdminListingMetrics />
+                <AdminSellerListings sellRequests={sellRequests} reviewSellRequest={reviewSellRequest} />
+              </>
             )}
             {tab === 'customers' && (
               <AdminEnquiries

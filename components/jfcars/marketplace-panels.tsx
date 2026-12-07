@@ -16,7 +16,6 @@ import {
   type PartRequest,
   type UserAccount,
   copy,
-  cars,
   localize,
   citiesByCountry,
   formValue,
@@ -25,6 +24,8 @@ import {
   flowCopy,
 } from '@/components/jfcars/config';
 import { useDialog } from '@/components/jfcars/useDialog';
+import { sellerListingCopy } from './seller-listing-copy';
+import { uploadMedia } from './admin/upload-media';
 export function InfoPanel({
   lang,
   close,
@@ -62,15 +63,27 @@ export function InfoPanel({
 export function SellCarPanel({
   lang,
   close,
-  onSubmit,
+  onManage,
 }: {
   lang: Lang;
   close: () => void;
-  onSubmit: (car: Car) => Promise<boolean>;
+  onManage: () => void;
 }) {
   const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [dealer, setDealer] = useState(false);
+  const launch = sellerListingCopy[lang];
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/listings', { signal: controller.signal })
+      .then((response) => response.ok ? response.json() as Promise<{ dealer: boolean }> : null)
+      .then((data) => {
+        if (data?.dealer && !controller.signal.aborted) setDealer(true);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
   const [listingOrigin, setListingOrigin] = useState<'local' | 'abroad'>(
     'local',
   );
@@ -181,18 +194,25 @@ export function SellCarPanel({
           <div className="checkout-success">
             <Check />
             <h3>{f.sellDone}</h3>
-            <button onClick={close}>{f.browse}</button>
+            <button onClick={onManage}>{launch.listings}</button>
           </div>
         ) : (
           <>
             <p className="auth-kicker">{f.sellEyebrow}</p>
             <h2>{f.sellTitle}</h2>
             <p>{f.sellText}</p>
+            <p><strong>{launch.launch}</strong></p>
+            <p>{launch.details} <a href={`/policies/terms?lang=${lang}#seller-listings`} target="_blank" rel="noopener noreferrer">{launch.terms}</a></p>
             <form
               onSubmit={async (event) => {
                 event.preventDefault();
                 const data = new FormData(event.currentTarget);
-                const image = formValue(data, 'image', cars[0].image);
+                const files = data.getAll('photos').filter((entry): entry is File => entry instanceof File && entry.size > 0);
+                const linkedImage = formValue(data, 'image');
+                if ((!files.length && !linkedImage) || files.length > 6) {
+                  setSubmitError(launch.photoRequired);
+                  return;
+                }
                 const selectedOrigin = formValue(
                   data,
                   'origin',
@@ -204,8 +224,8 @@ export function SellCarPanel({
                   | Car['importRegion']
                   | '';
                 setSubmitting(true);
-                setSubmitError(false);
-                const saved = await onSubmit({
+                setSubmitError('');
+                const payload = {
                   id: Date.now(),
                   make: formValue(data, 'make'),
                   model: formValue(data, 'model'),
@@ -227,12 +247,12 @@ export function SellCarPanel({
                       ? selectedRegion || 'Europe'
                       : city,
                   engineLitres: Number(formValue(data, 'engineLitres', '0')),
-                  sellerType: 'Private',
+                  sellerType: formValue(data, 'sellerType', 'Private'),
+                  chassisNumber: formValue(data, 'chassisNumber'),
+                  ownPhotos: data.has('ownPhotos'),
                   verified: false,
                   available: true,
                   listedDaysAgo: 0,
-                  image,
-                  images: formImages(data, image),
                   badge: 'Pending review',
                   color: formValue(data, 'color', 'Black'),
                   transmission: 'Automatic',
@@ -240,13 +260,42 @@ export function SellCarPanel({
                   doors: 5,
                   seats: 5,
                   hidden: true,
-                });
-                setSubmitting(false);
-                if (saved) setSent(true);
-                else setSubmitError(true);
+                };
+                try {
+                  const uploads: string[] = [];
+                  for (const file of files) {
+                    uploads.push((await uploadMedia(file, 'seller-photo')).url);
+                  }
+                  const image = uploads[0] || linkedImage;
+                  const images = [...uploads.slice(1), ...formImages(data, linkedImage)];
+                  const response = await fetch('/api/marketplace', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ action: 'sell-request', payload: { ...payload, image, images } }),
+                  });
+                  if (response.ok) setSent(true);
+                  else {
+                    const data = await response.json() as { code?: string };
+                    setSubmitError(data.code === 'listing_limit' ? launch.limited :
+                      data.code === 'listing_evidence' ? launch.evidence : launch.error);
+                  }
+                } catch {
+                  setSubmitError(launch.error);
+                } finally {
+                  setSubmitting(false);
+                }
               }}
             >
               <div className="sell-form-grid">
+                {dealer && (
+                  <label>
+                    {launch.sellerType}
+                    <select name="sellerType" defaultValue="Dealer">
+                      <option value="Dealer">{launch.dealer}</option>
+                      <option value="Private">{launch.private}</option>
+                    </select>
+                  </label>
+                )}
                 <label>
                   {s.make}
                   <input name="make" required />
@@ -378,18 +427,30 @@ export function SellCarPanel({
                     )}
                   </select>
                 </label>
+                <label className="span-two">
+                  {launch.upload}
+                  <input name="photos" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif" />
+                </label>
                 <label>
                   {s.photo}
                   <input
                     name="image"
                     type="url"
                     placeholder="https://…"
-                    required
                   />
                 </label>
                 <label className="span-two">
                   {s.photos}
                   <textarea name="images" placeholder={s.onePerLine} />
+                </label>
+                <label className="span-two">
+                  {launch.chassis}
+                  <input name="chassisNumber" maxLength={32} required />
+                  <small>{launch.confidential}</small>
+                </label>
+                <label className="span-two listing-photo-confirm">
+                  <input type="checkbox" name="ownPhotos" required />
+                  {launch.photos}
                 </label>
               </div>
               <button className="dialog-primary" disabled={submitting}>
@@ -406,13 +467,7 @@ export function SellCarPanel({
               </button>
               {submitError && (
                 <p className="form-notice" role="alert">
-                  {lang === 'fr'
-                    ? 'Impossible d’envoyer l’annonce. Réessayez.'
-                    : lang === 'es'
-                      ? 'No se pudo enviar el anuncio. Inténtalo de nuevo.'
-                      : lang === 'pt'
-                        ? 'Não foi possível enviar o anúncio. Tente novamente.'
-                        : 'We could not submit your listing. Please try again.'}
+                  {submitError}
                 </p>
               )}
             </form>

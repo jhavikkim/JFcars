@@ -7,6 +7,7 @@ type Account = {
   email: string;
   role: 'user' | 'admin';
   disabled: number;
+  dealer_verified: number;
   email_verified_at: string | null;
 };
 type Archived = {
@@ -118,6 +119,15 @@ export function AdminRecords({
                   <option value="true">Enabled</option>
                   <option value="false">Disabled</option>
                 </select>
+              </label>
+              <label>
+                <span>Verified dealer</span>
+                <input type="checkbox" checked={Boolean(account.dealer_verified)}
+                  disabled={busy || Boolean(account.disabled) || !account.email_verified_at}
+                  onChange={(event) => void save({
+                    action: 'dealer-verification', id: account.id, verified: event.currentTarget.checked,
+                  })}
+                />
               </label>
               <button className="dialog-primary" disabled={busy}>
                 Save account

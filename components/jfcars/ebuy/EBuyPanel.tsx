@@ -464,7 +464,7 @@ export function EBuyPanel({
               >
                 {accessibilityCopy[lang].previousPage}
               </button>
-              <span role="status">{pageLabel}</span>
+              <output>{pageLabel}</output>
               <button
                 type="button"
                 disabled={!pageData.hasNextPage || busy || loading}

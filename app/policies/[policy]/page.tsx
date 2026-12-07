@@ -21,8 +21,11 @@ export default async function PolicyPage({
     <main className="policy-page" lang={language}>
       <a href={`/?lang=${language}`}>{content.back}</a>
       <h1>{policy === 'terms' ? copy.termsTitle : copy.privacyTitle}</h1>
-      {content[policy].map(([title, body]) => (
-        <section key={title}>
+      {content[policy].map(([title, body], index) => (
+        <section
+          key={title}
+          id={policy === 'terms' && index === 0 ? 'seller-listings' : undefined}
+        >
           <h2>{title}</h2>
           <p>{body}</p>
         </section>

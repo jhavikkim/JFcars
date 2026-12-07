@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { type Dispatch, type SetStateAction, useMemo, useState } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -35,6 +35,8 @@ import {
 import { useDialog } from '@/components/jfcars/useDialog';
 import { whatsappHref } from '@/lib/contact';
 import type { CurrencyRates } from '@/lib/exchange-rates';
+import { sellerListingCopy } from './seller-listing-copy';
+import { trackListingEvent } from './listing-events';
 export function VehicleDetails({
   car,
   inventory,
@@ -76,6 +78,27 @@ export function VehicleDetails({
   const [contactBusy, setContactBusy] = useState(false);
   const [contactError, setContactError] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [shareStatus, setShareStatus] = useState('');
+  const listingLabels = sellerListingCopy[lang];
+  useEffect(() => {
+    if (mode === 'buy' && !car.sample) trackListingEvent(car.id, 'view');
+  }, [car.id, car.sample, mode]);
+
+  async function shareListing() {
+    const url = new URL('/', window.location.origin);
+    url.searchParams.set('car', String(car.id));
+    url.searchParams.set('lang', lang);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${car.make} ${car.model}`, url: url.href });
+      } else {
+        await navigator.clipboard.writeText(url.href);
+        setShareStatus(listingLabels.copied);
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setShareStatus(listingLabels.copyError);
+    }
+  }
   const detailThumbnailStart = Math.min(
     Math.max(photoView - 3, 0),
     Math.max(images.length - 8, 0),
@@ -486,10 +509,19 @@ export function VehicleDetails({
               href={whatsappLink}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => {
+                if (mode === 'buy' && !car.sample) trackListingEvent(car.id, 'whatsapp');
+              }}
             >
               <MessageCircle />
               {labels.whatsapp}
             </a>
+          )}
+          {mode === 'buy' && (
+            <>
+              <button type="button" className="contact-seller" onClick={() => void shareListing()}>{listingLabels.share}</button>
+              {shareStatus && <output>{shareStatus}</output>}
+            </>
           )}
           <button
             className="contact-seller"

@@ -78,6 +78,13 @@
       "when": 1796609611262,
       "tag": "0010_certain_green_goblin",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796625576549,
+      "tag": "0011_lucky_pete_wisdom",
+      "breakpoints": true
     }
   ]
 }

@@ -35,6 +35,8 @@ export type Car = {
   listedDaysAgo?: number;
   rentable?: boolean;
   dailyRate?: number;
+  listingExpiresAt?: string;
+  listingSoldAt?: string;
 };
 
 export type UserAccount = {
@@ -76,7 +78,19 @@ export type SellRequest = {
   status: 'Pending' | 'Accepted' | 'Rejected';
   createdAt?: string;
   sellerEmail?: string;
+  chassisNumber?: string;
+  firstPublishedAt?: string;
+  expiresAt?: string;
+  soldAt?: string;
+  removed?: boolean;
+  expired?: boolean;
+  canRenew?: boolean;
+  views?: number;
+  whatsappClicks?: number;
+  inquiries?: number;
 };
+
+export type SellerListings = { listings: SellRequest[]; dealer: boolean };
 
 export type GalleryItem = GalleryItemRecord;
 

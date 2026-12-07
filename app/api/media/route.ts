@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { parseByteRange } from '@/lib/http-range';
 import { limitRequestBody } from '@/lib/request-body';
-import { isAdminRequest, json, requestUser } from '@/lib/site-db';
+import { ensureDatabase, json, requestUser, sameOrigin } from '@/lib/site-db';
+import { publicListingCondition } from '@/lib/listing-store';
 
 type RuntimeEnv = {
   MEDIA?: R2Bucket;
@@ -19,7 +20,7 @@ const mediaTypes = {
 } as const;
 
 type MediaType = keyof typeof mediaTypes;
-type MediaPurpose = 'gallery' | 'hero' | 'hero-image' | 'vehicle';
+type MediaPurpose = 'gallery' | 'hero' | 'hero-image' | 'vehicle' | 'seller-photo';
 
 function bucket() {
   const media = (env as unknown as RuntimeEnv).MEDIA;
@@ -70,7 +71,8 @@ function requestedPurpose(request: Request): MediaPurpose | null {
   return value === 'gallery' ||
     value === 'hero' ||
     value === 'hero-image' ||
-    value === 'vehicle'
+    value === 'vehicle' ||
+    value === 'seller-photo'
     ? value
     : null;
 }
@@ -160,11 +162,26 @@ function sizeError(purpose: MediaPurpose, type?: MediaType) {
     : 'Use a JPG, PNG, WebP or AVIF image up to 20 MB';
 }
 
+async function canReadSellerPhoto(request: Request, key: string) {
+  if (!key.startsWith('storefront/seller-photo/')) return true;
+  const user = await requestUser(request);
+  if (user?.role === 'admin') return true;
+  if (user && (await bucket().head(key))?.customMetadata?.uploadedBy === user.id)
+    return true;
+  const db = await ensureDatabase();
+  const url = `/api/media?key=${encodeURIComponent(key)}`;
+  return Boolean(await db.prepare(`SELECT 1 FROM vehicle_media JOIN vehicles
+    ON vehicles.id = vehicle_media.vehicle_id
+    WHERE vehicle_media.url = ? AND vehicles.available = 1 AND ${publicListingCondition} LIMIT 1`)
+    .bind(url).first());
+}
+
 function mediaHeaders(object: R2Object) {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('accept-ranges', 'bytes');
-  headers.set('cache-control', 'public, max-age=31536000, immutable');
+  headers.set('cache-control', object.key.startsWith('storefront/seller-photo/')
+    ? 'private, no-store' : 'public, max-age=31536000, immutable');
   headers.set('content-disposition', 'inline');
   headers.set('etag', object.httpEtag);
   headers.set('x-content-type-options', 'nosniff');
@@ -175,6 +192,7 @@ export async function GET(request: Request) {
   try {
     const key = safeKey(new URL(request.url).searchParams.get('key'));
     if (!key) return json({ error: 'Invalid media key' }, { status: 400 });
+    if (!(await canReadSellerPhoto(request, key))) return json({ error: 'Media not found' }, { status: 404 });
 
     const rangeHeader = request.headers.get('range');
     if (rangeHeader) {
@@ -232,6 +250,7 @@ export async function HEAD(request: Request) {
   try {
     const key = safeKey(new URL(request.url).searchParams.get('key'));
     if (!key) return json({ error: 'Invalid media key' }, { status: 400 });
+    if (!(await canReadSellerPhoto(request, key))) return json({ error: 'Media not found' }, { status: 404 });
     const object = await bucket().head(key);
     if (!object) return json({ error: 'Media not found' }, { status: 404 });
     const headers = mediaHeaders(object);
@@ -243,12 +262,13 @@ export async function HEAD(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminRequest(request)))
-    return json({ error: 'Admin authorization required' }, { status: 403 });
-
+  if (!sameOrigin(request)) return json({ error: 'Request origin is not allowed' }, { status: 403 });
+  const uploader = await requestUser(request);
   const purpose = requestedPurpose(request);
   if (!purpose)
     return json({ error: 'Choose a valid upload purpose' }, { status: 400 });
+  if (!uploader || (purpose !== 'seller-photo' && uploader.role !== 'admin'))
+    return json({ error: 'Upload authorization required' }, { status: 403 });
 
   const originalName = requestedName(request);
   if (!originalName)
@@ -273,7 +293,7 @@ export async function POST(request: Request) {
   if (purpose === 'hero' && !type.startsWith('video/'))
     return json({ error: 'The hero requires a video file' }, { status: 400 });
   if (
-    (purpose === 'vehicle' || purpose === 'hero-image') &&
+    (purpose === 'vehicle' || purpose === 'hero-image' || purpose === 'seller-photo') &&
     !type.startsWith('image/')
   )
     return json(
@@ -308,11 +328,24 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (purpose === 'seller-photo') {
+      const db = await ensureDatabase();
+      const day = Math.floor(Date.now() / 86_400_000);
+      const counted = await db.prepare(`INSERT INTO request_limits (key, window_start, count)
+        VALUES (?, ?, 1) ON CONFLICT(key) DO UPDATE SET
+        count = CASE WHEN window_start = excluded.window_start THEN count + 1 ELSE 1 END,
+        window_start = excluded.window_start
+        WHERE window_start != excluded.window_start OR count < 12`)
+        .bind(`seller-photo:${uploader.id}`, day).run();
+      if (!counted.meta.changes) {
+        await limited.stream.cancel('Seller photo limit reached');
+        return json({ error: 'Daily photo upload limit reached' }, { status: 429 });
+      }
+    }
     const upload = await validateMediaStream(limited.stream, type);
     if (!upload)
       return json({ error: 'The file content is not valid' }, { status: 400 });
     const key = `storefront/${purpose}/${Date.now()}-${crypto.randomUUID()}.${rule.extension}`;
-    const uploader = await requestUser(request);
     // Transformed streams have an unknown length in Workers. Re-attach the
     // validated HTTP length so R2 can ingest the body without buffering it.
     const fixed = new FixedLengthStream(limited.declaredLength);
@@ -324,7 +357,7 @@ export async function POST(request: Request) {
       },
       customMetadata: {
         originalName,
-        uploadedBy: uploader?.id || 'admin',
+        uploadedBy: uploader.id,
       },
     });
     await Promise.all([pump, put]);
