@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { requestJson } from '../request-json';
+import { telHref } from '@/lib/contact';
 
 type Account = {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
   role: 'user' | 'admin';
   disabled: number;
   dealer_verified: number;
@@ -100,6 +102,12 @@ export function AdminRecords({
                 <br />
                 {account.email} ·{' '}
                 {account.email_verified_at ? 'Verified' : 'Unverified'}
+                {account.phone && (
+                  <>
+                    <br />
+                    <a href={telHref(account.phone)}>{account.phone}</a>
+                  </>
+                )}
               </div>
               <label>
                 Role

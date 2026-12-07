@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import type { Lang, SellerListings } from '@/lib/marketplace/types';
-import { sellerListingCopy } from './seller-listing-copy';
+import { listingStatusCopy, sellerListingCopy } from './seller-listing-copy';
+import { money } from './config';
 import { carPagePath } from '@/lib/car-links';
 import { requestJson } from './request-json';
 
@@ -14,6 +15,7 @@ export function SellerListingsPanel({
   onChange: () => void;
 }) {
   const labels = sellerListingCopy[lang];
+  const lifecycle = listingStatusCopy[lang];
   const [data, setData] = useState<SellerListings>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,17 +37,20 @@ export function SellerListingsPanel({
     return () => controller.abort();
   }, [labels.error]);
 
-  async function applyDecision() {
-    if (!decision) return;
+  async function updateListing(
+    action: 'renew' | 'sold' | 'reserve' | 'release',
+    id: string,
+    finalSalePriceXaf?: number,
+  ) {
     setError('');
     setBusy(true);
     try {
-      await requestJson('/api/listings', decision);
+      await requestJson('/api/listings', { action, id, finalSalePriceXaf });
       setDecision(undefined);
       onChange();
       setData(await requestJson<SellerListings>('/api/listings'));
     } catch {
-      setError(decision.action === 'renew' ? labels.renewError : labels.error);
+      setError(action === 'renew' ? labels.renewError : labels.error);
     } finally {
       setBusy(false);
     }
@@ -78,7 +83,9 @@ export function SellerListingsPanel({
                 : item.removed
                   ? labels.removed
                   : visible
-                    ? labels.live
+                    ? item.reservedAt
+                      ? lifecycle.reserved
+                      : labels.live
                     : labels.expired;
         return (
           <article className="operations-card" key={item.id}>
@@ -91,6 +98,11 @@ export function SellerListingsPanel({
                 ? ` · ${labels.expires} ${new Date(expires).toLocaleDateString(lang)}`
                 : ''}
             </p>
+            {item.soldAt && item.finalSalePriceXaf !== undefined && (
+              <p>
+                {lifecycle.price} · {money(item.finalSalePriceXaf, lang)}
+              </p>
+            )}
             {item.status === 'Accepted' && (
               <p>
                 {item.views ?? 0} {labels.views} · {item.inquiries ?? 0}{' '}
@@ -100,7 +112,23 @@ export function SellerListingsPanel({
             {active && (
               <div className="operations-actions seller-listing-actions">
                 {visible && (
-                  <a href={carPagePath(item.car.id, lang)}>{labels.live}</a>
+                  <a href={carPagePath(item.car.id, lang)}>
+                    {item.reservedAt ? lifecycle.reserved : labels.live}
+                  </a>
+                )}
+                {(visible || item.reservedAt) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void updateListing(
+                        item.reservedAt ? 'release' : 'reserve',
+                        item.id,
+                      )
+                    }
+                  >
+                    {item.reservedAt ? lifecycle.release : lifecycle.reserve}
+                  </button>
                 )}
                 {item.canRenew && (
                   <button
@@ -123,17 +151,36 @@ export function SellerListingsPanel({
               </div>
             )}
             {decision?.id === item.id && (
-              <div className="seller-listing-actions">
+              <form
+                className="seller-listing-actions"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const price =
+                    decision.action === 'sold'
+                      ? Number(new FormData(event.currentTarget).get('price'))
+                      : undefined;
+                  void updateListing(decision.action, item.id, price);
+                }}
+              >
                 <p>
                   {decision.action === 'sold'
                     ? labels.confirmSold
                     : labels.confirmRenew}
                 </p>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void applyDecision()}
-                >
+                {decision.action === 'sold' && (
+                  <label>
+                    {lifecycle.price}
+                    <input
+                      name="price"
+                      type="number"
+                      min={1}
+                      max={1_000_000_000_000}
+                      step={1}
+                      required
+                    />
+                  </label>
+                )}
+                <button type="submit" disabled={busy}>
                   {decision.action === 'sold' ? labels.markSold : labels.renew}
                 </button>
                 <button
@@ -143,7 +190,7 @@ export function SellerListingsPanel({
                 >
                   {labels.cancel}
                 </button>
-              </div>
+              </form>
             )}
           </article>
         );

@@ -9,7 +9,11 @@ import {
   readOrders,
 } from '@/lib/marketplace-store';
 import { readJsonObject } from '@/lib/request-body';
-import { readListingLaunchMetrics } from '@/lib/listing-store';
+import {
+  listingSalePrice,
+  readListingLaunchMetrics,
+  updateListingSale,
+} from '@/lib/listing-store';
 import { VEHICLE_SELLING_ENABLED } from '@/components/jfcars/config';
 
 export const dynamic = 'force-dynamic';
@@ -22,18 +26,24 @@ export async function GET(request: Request) {
     await ensureNormalizedData(db);
     const view = new URL(request.url).searchParams.get('view');
     if (view === 'accounts') {
-      const result = await db.prepare(`SELECT id, name, email, role, disabled, dealer_verified,
-        email_verified_at FROM auth_users ORDER BY email LIMIT 100`).all();
+      const result = await db
+        .prepare(`SELECT u.id, u.name, u.email, u.role, u.disabled, u.dealer_verified,
+        u.email_verified_at, p.phone FROM auth_users u LEFT JOIN user_profiles p ON p.user_id = u.id
+        ORDER BY u.email LIMIT 100`)
+        .all();
       return json({ accounts: result.results });
     }
-    if (view === 'listing-metrics') return json(await readListingLaunchMetrics(db));
+    if (view === 'listing-metrics')
+      return json(await readListingLaunchMetrics(db));
     if (view === 'archive') {
-      const result = await db.prepare(`SELECT id, part AS title, archived_at, 'part' AS kind
+      const result = await db
+        .prepare(`SELECT id, part AS title, archived_at, 'part' AS kind
         FROM part_requests WHERE archived_at IS NOT NULL
         UNION ALL
         SELECT id, customer AS title, archived_at, 'inquiry' AS kind
         FROM seller_inquiries WHERE archived_at IS NOT NULL
-        ORDER BY archived_at DESC LIMIT 100`).all();
+        ORDER BY archived_at DESC LIMIT 100`)
+        .all();
       return json({ archive: result.results });
     }
     return json({ orders: await readOrders(db) });
@@ -55,10 +65,7 @@ export async function POST(request: Request) {
   const status = typeof body.status === 'string' ? body.status : '';
   const action = typeof body.action === 'string' ? body.action : 'order-status';
   if (!id) return json({ error: 'Missing record id' }, { status: 400 });
-  if (
-    !VEHICLE_SELLING_ENABLED &&
-    (action === 'sell-accept' || action === 'sell-reject')
-  )
+  if (!VEHICLE_SELLING_ENABLED && action.startsWith('sell-'))
     return json({ error: 'Vehicle selling is not available' }, { status: 403 });
   try {
     const db = await ensureDatabase();
@@ -142,13 +149,38 @@ export async function POST(request: Request) {
       return json({ ok: true });
     }
     if (action === 'sell-accept') {
-      const accepted = await acceptSellRequest(db, id);
+      const accepted = await acceptSellRequest(
+        db,
+        id,
+        body.detailsChecked === true,
+      );
       if (!accepted)
         return json(
           { error: 'Seller request is unavailable' },
           { status: 404 },
         );
       return json({ ok: true, ...accepted });
+    }
+    if (
+      action === 'sell-reserve' ||
+      action === 'sell-release' ||
+      action === 'sell-sold'
+    ) {
+      const saleAction =
+        action === 'sell-reserve'
+          ? 'reserve'
+          : action === 'sell-release'
+            ? 'release'
+            : 'sold';
+      const price = listingSalePrice(body.finalSalePriceXaf);
+      if (saleAction === 'sold' && price === null)
+        return json(
+          { error: 'Enter the final sale price in XAF.' },
+          { status: 400 },
+        );
+      return (await updateListingSale(db, id, null, saleAction, price))
+        ? json({ ok: true })
+        : json({ error: 'Listing cannot be updated.' }, { status: 409 });
     }
     return json({ error: 'Unknown admin action' }, { status: 400 });
   } catch (error) {

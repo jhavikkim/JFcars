@@ -34,6 +34,7 @@ const bindings = [
   'JFCARS_PUBLIC_URL',
   'JFCARS_WHATSAPP_NUMBER',
   'JFCARS_SHOW_SAMPLE_LISTINGS',
+  'JFCARS_UMAMI_WEBSITE_ID',
 ]
   .filter((key) => process.env[key])
   .map((key) => `${key}=${JSON.stringify(process.env[key])}`)

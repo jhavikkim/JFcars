@@ -106,13 +106,17 @@ in **Admin → Seller listings** before publishing.
 
 New listings run for 60 days from publication. Existing live seller listings
 receive 60 days from the launch update. Sellers can renew in the final seven
-days or after expiry, or mark a listing sold from **My account → My listings**.
+days or after expiry. From **My account → My listings**, sellers can reserve
+a car, make it available again, or mark it sold and enter the actual XAF price.
+Reserved cars are still visible and checkout is paused. Staff can check the
+listing details and chassis number before publishing with a Verified badge.
 Separate shop inventory entered directly by staff has its own availability settings.
 
 The seller listings admin tab shows views, WhatsApp clicks, and submitted
 enquiries separately. Monthly results show the share of new listings that
 received an enquiry within 14 days. Archived enquiries and enquiries from
-the listing owner do not count toward that share.
+the listing owner do not count toward that share. New views count once per
+listing per visitor per UTC day. Earlier aggregate view totals are retained.
 
 Set the international business number in **Admin → Site content** or
 `JFCARS_WHATSAPP_NUMBER`. Public listings exclude samples by default. Add
@@ -164,6 +168,16 @@ npm test
 npm run build
 ```
 
+Install Chromium once with `npx playwright install chromium`, then run
+`npm run test:browser`. The suite builds the app, seeds an isolated local
+Worker database, and intercepts outgoing verification emails and WhatsApp
+navigation.
+
+Vinext is pinned to the tested version in `package.json` and the lockfile.
+Review the [Vinext release notes](https://github.com/cloudflare/vinext/releases)
+before upgrading. Make upgrades on a separate branch, run the integration
+and browser suites, then test the preview before merging into `main`.
+
 Generate a new append-only database migration after changing `db/schema.ts`:
 
 ```bash
@@ -194,8 +208,9 @@ eBuy workflow are documented in
   Its inventory and vehicle forms, storefront content and shipment journal,
   requests, and account records live under `components/jfcars/admin/`.
 - `components/jfcars/ebuy/` contains the eBuy request and staff quote views.
-- `components/jfcars/config.ts` contains seed content, translations, and pure
-  display helpers.
+- `components/jfcars/config.ts` re-exports `translations.ts`,
+  `storefront-data.ts`, and `storefront-helpers.ts`. Sample cars live in
+  `lib/sample-cars.ts` and gallery examples in `components/jfcars/gallery-content.ts`.
 - `lib/marketplace/types.ts` is the shared client/server contract.
 
 ## Persistence

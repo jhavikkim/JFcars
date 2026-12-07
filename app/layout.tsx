@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import { env } from 'cloudflare:workers';
 import { pageLanguage, pageLanguageHeader } from '@/lib/page-language';
 import './globals.css';
 export const metadata: Metadata = {
@@ -39,9 +40,21 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const lang = pageLanguage((await headers()).get(pageLanguageHeader));
+  const websiteId = (env as { JFCARS_UMAMI_WEBSITE_ID?: string })
+    .JFCARS_UMAMI_WEBSITE_ID;
   return (
     <html lang={lang} suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        {children}
+        {websiteId &&
+          /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(websiteId) && (
+            <script
+              src="/jfcars-analytics.js"
+              defer
+              data-website-id={websiteId}
+            />
+          )}
+      </body>
     </html>
   );
 }

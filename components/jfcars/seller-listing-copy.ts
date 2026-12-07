@@ -1,5 +1,41 @@
 import type { Lang } from '@/lib/marketplace/types';
 
+export const listingStatusCopy = {
+  en: {
+    verified: 'Verified',
+    reviewed: 'JFcars checked the listing details and chassis number.',
+    reserved: 'Reserved',
+    reserve: 'Mark reserved',
+    release: 'Make available',
+    price: 'Final sale price (XAF)',
+  },
+  fr: {
+    verified: 'Vérifiée',
+    reviewed:
+      'JFcars a vérifié les détails de l’annonce et le numéro de châssis.',
+    reserved: 'Réservée',
+    reserve: 'Marquer comme réservée',
+    release: 'Rendre disponible',
+    price: 'Prix de vente final (XAF)',
+  },
+  es: {
+    verified: 'Verificado',
+    reviewed: 'JFcars revisó los datos del anuncio y el número de chasis.',
+    reserved: 'Reservado',
+    reserve: 'Marcar como reservado',
+    release: 'Volver a poner disponible',
+    price: 'Precio final de venta (XAF)',
+  },
+  pt: {
+    verified: 'Verificado',
+    reviewed: 'A JFcars verificou os dados do anúncio e o número de chassis.',
+    reserved: 'Reservado',
+    reserve: 'Marcar como reservado',
+    release: 'Voltar a disponibilizar',
+    price: 'Preço final de venda (XAF)',
+  },
+} satisfies Record<Lang, object>;
+
 export const sellerListingCopy = {
   en: {
     launch: 'Free standard listings during our launch period',

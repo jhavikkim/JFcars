@@ -210,8 +210,11 @@ after 30 days. A new account must consume a one-time email verification link
 within 60 minutes before a session can be created. Only the SHA-256 digest of
 that link token is stored. New accounts start with the `user` role. On sign-in,
 JFcars promotes verified accounts to `admin` when their email address appears
-in the server's comma-separated `JFCARS_ADMIN_EMAILS` list. Administrators can
-also manage other verified accounts under **Admin → User accounts**. See the
+in the server's comma-separated `JFCARS_ADMIN_EMAILS` list. Set that variable
+in the server's `.env` and recreate the Compose web service before signing in.
+Administrators can also manage other verified accounts under **Admin → User
+accounts**. A phone number entered during signup is stored in `user_profiles`
+and is visible to authorized administrators. See the
 [README](../README.md#docker-deployment) for setup and revocation steps.
 
 ## Supporting and transition tables
@@ -219,6 +222,7 @@ also manage other verified accounts under **Admin → User accounts**. See the
 | Table               | Purpose                                                     |
 | ------------------- | ----------------------------------------------------------- |
 | `request_limits`    | Persistent abuse/rate-limit counters.                       |
+| `listing_view_receipts` | Daily deduplication digests. Older receipts are pruned while aggregate totals are kept. |
 | `data_migrations`   | Idempotent legacy-backfill markers.                         |
 | `marketplace_state` | Temporary legacy JSON mirror and marketplace revision lock. |
 | `account_state`     | Temporary legacy JSON mirror for account lists and profile. |

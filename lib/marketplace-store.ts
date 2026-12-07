@@ -19,7 +19,13 @@ import {
 import { parseJson } from '@/lib/json';
 import { normalizeWhatsAppNumber } from '@/lib/contact';
 import { listingDays, privateListingLimit } from '@/lib/listing-launch';
-import { publicListingCondition, reservedPrivateSlots, sellerListingForVehicle } from '@/lib/listing-store';
+import {
+  listingNotReserved,
+  ListingUnavailableError,
+  publicListingCondition,
+  reservedPrivateSlots,
+  sellerListingForVehicle,
+} from '@/lib/listing-store';
 
 const locales: Lang[] = ['en', 'fr', 'es', 'pt'];
 const profileLanguages = new Set<Lang>(locales);
@@ -461,6 +467,7 @@ export async function readVehicles(
                 verified, available, hidden, sample, rentable,
                 listed_days_ago, daily_rate, sort_position,
                 (SELECT listing.expires_at ${sellerListingForVehicle} ORDER BY listing.created_at DESC LIMIT 1) AS listing_expires_at,
+                (SELECT listing.reserved_at ${sellerListingForVehicle} ORDER BY listing.created_at DESC LIMIT 1) AS listing_reserved_at,
                 (SELECT listing.sold_at ${sellerListingForVehicle} ORDER BY listing.created_at DESC LIMIT 1) AS listing_sold_at
          FROM vehicles
          ${where}
@@ -470,6 +477,7 @@ export async function readVehicles(
       .all<
         VehicleRow & {
           listing_expires_at: string | null;
+          listing_reserved_at: string | null;
           listing_sold_at: string | null;
         }
       >(),
@@ -533,6 +541,9 @@ export async function readVehicles(
         ? { listingExpiresAt: row.listing_expires_at }
         : {}),
       ...(row.listing_sold_at ? { listingSoldAt: row.listing_sold_at } : {}),
+      ...(row.listing_reserved_at
+        ? { listingReservedAt: row.listing_reserved_at }
+        : {}),
       image,
       images: images.gallery.length ? images.gallery : image ? [image] : [],
     } satisfies Car;
@@ -1113,10 +1124,11 @@ function orderItemsInsertStatement(
               CAST(json_extract(item.value, '$.rentalDays') AS INTEGER),
               json_extract(item.value, '$.pickup')
        FROM json_each(?) AS item
+       JOIN orders ON orders.id = ?
        LEFT JOIN vehicles
          ON vehicles.id = CAST(json_extract(item.value, '$.carId') AS INTEGER)`,
     )
-    .bind(orderId, JSON.stringify(items));
+    .bind(orderId, JSON.stringify(items), orderId);
 }
 
 async function backfillOrders(db: D1Database) {
@@ -1491,26 +1503,38 @@ export async function createOrder(
     total: number;
     requestKey?: string;
   },
+  checkAvailability = false,
 ) {
   const items = normalizeOrderItems(input.items);
   if (!items.length || items.length !== input.items.length)
     throw new Error('Invalid order items');
-  await db.batch([
+  const eligible = checkAvailability
+    ? `WHERE NOT EXISTS (
+         SELECT 1 FROM json_each(?) item
+         WHERE NOT EXISTS (SELECT 1 FROM vehicles
+           WHERE id = json_extract(item.value, '$.carId') AND available = 1
+           AND ${publicListingCondition} AND ${listingNotReserved})
+       )`
+    : '';
+  const itemData = JSON.stringify(items);
+  const [order] = await db.batch([
     db
       .prepare(
         `INSERT INTO orders (id, user_id, email, items, total, status, request_key)
-       VALUES (?, ?, ?, ?, ?, 'New', ?)`,
+       SELECT ?, ?, ?, ?, ?, 'New', ? ${eligible}`,
       )
       .bind(
         input.id,
         input.userId,
         input.email,
-        JSON.stringify(items),
+        itemData,
         input.total,
         input.requestKey ?? null,
+        ...(checkAvailability ? [itemData] : []),
       ),
     orderItemsInsertStatement(db, input.id, items),
   ]);
+  if (!order.meta.changes) throw new ListingUnavailableError();
 }
 
 export async function createSellRequest(
@@ -1544,20 +1568,30 @@ export async function createSellRequest(
   return stored;
 }
 
-export async function readSellRequests(db: D1Database, scope?: { ownerId: string } | { requestId: string }) {
-  const where = !scope ? '' : 'ownerId' in scope ? 'WHERE r.user_id = ?' : 'WHERE r.id = ?';
+export async function readSellRequests(
+  db: D1Database,
+  scope?: { ownerId: string } | { requestId: string },
+) {
+  const where = !scope
+    ? ''
+    : 'ownerId' in scope
+      ? 'WHERE r.user_id = ?'
+      : 'WHERE r.id = ?';
   const bind = (statement: D1PreparedStatement) =>
-    scope ? statement.bind('ownerId' in scope ? scope.ownerId : scope.requestId) : statement;
+    scope
+      ? statement.bind('ownerId' in scope ? scope.ownerId : scope.requestId)
+      : statement;
   const [details, media] = await Promise.all([
-    bind(db
-      .prepare(
+    bind(
+      db.prepare(
         `SELECT r.id, r.status, r.created_at, u.email AS seller_email, d.vehicle_id, d.make, d.model,
                 d.year, d.price, d.mileage_km, d.fuel, d.body, d.origin,
                 d.country, d.city, d.import_region, d.engine_litres,
                 d.seller_type, d.color, d.transmission, d.drivetrain,
                 d.doors, d.seats, d.badge, d.verified, d.available,
                 d.hidden, d.sample, d.listed_days_ago,
-                r.chassis_number, r.first_published_at, r.expires_at, r.sold_at,
+                r.chassis_number, r.first_published_at, r.expires_at, r.reserved_at, r.sold_at, r.final_sale_price_xaf,
+                v.verified AS listing_verified,
                 (v.id IS NULL OR v.hidden = 1 OR v.available = 0) AS removed,
                 (r.expires_at <= CURRENT_TIMESTAMP) AS expired,
                 (r.expires_at IS NULL OR r.expires_at <= datetime('now', '+7 days')) AS can_renew,
@@ -1594,13 +1628,25 @@ export async function readSellRequests(db: D1Database, scope?: { ownerId: string
       status: String(row.status) as SellRequest['status'],
       createdAt: String(row.created_at),
       ...(row.seller_email ? { sellerEmail: String(row.seller_email) } : {}),
-      ...(row.chassis_number ? { chassisNumber: String(row.chassis_number) } : {}),
-      ...(row.first_published_at ? { firstPublishedAt: String(row.first_published_at) } : {}),
+      ...(row.chassis_number
+        ? { chassisNumber: String(row.chassis_number) }
+        : {}),
+      ...(row.first_published_at
+        ? { firstPublishedAt: String(row.first_published_at) }
+        : {}),
       ...(row.expires_at ? { expiresAt: String(row.expires_at) } : {}),
       ...(row.sold_at ? { soldAt: String(row.sold_at) } : {}),
+      ...(row.reserved_at ? { reservedAt: String(row.reserved_at) } : {}),
+      ...(row.final_sale_price_xaf !== null
+        ? { finalSalePriceXaf: Number(row.final_sale_price_xaf) }
+        : {}),
       removed: row.status === 'Accepted' && Boolean(row.removed),
       expired: Boolean(row.expired),
-      canRenew: row.status === 'Accepted' && !row.sold_at && !row.removed && Boolean(row.can_renew),
+      canRenew:
+        row.status === 'Accepted' &&
+        !row.sold_at &&
+        !row.removed &&
+        Boolean(row.can_renew),
       views: Number(row.views || 0),
       whatsappClicks: Number(row.whatsapp_clicks || 0),
       inquiries: Number(row.inquiries || 0),
@@ -1633,7 +1679,7 @@ export async function readSellRequests(db: D1Database, scope?: { ownerId: string
         doors: row.doors === null ? undefined : Number(row.doors),
         seats: row.seats === null ? undefined : Number(row.seats),
         badge: String(row.badge || 'Pending review'),
-        verified: Boolean(row.verified),
+        verified: Boolean(row.listing_verified),
         available: Boolean(row.available),
         hidden: Boolean(row.hidden),
         sample: Boolean(row.sample),
@@ -1646,7 +1692,11 @@ export async function readSellRequests(db: D1Database, scope?: { ownerId: string
   });
 }
 
-export async function acceptSellRequest(db: D1Database, id: string) {
+export async function acceptSellRequest(
+  db: D1Database,
+  id: string,
+  detailsChecked = false,
+) {
   await db
     .prepare(`INSERT OR IGNORE INTO marketplace_state (id) VALUES (1)`)
     .run();
@@ -1656,13 +1706,19 @@ export async function acceptSellRequest(db: D1Database, id: string) {
   const baseRevision = await readMarketplaceRevision(db);
   const [request] = await readSellRequests(db, { requestId: id });
   if (!request || request.status !== 'Pending') return null;
+  if (detailsChecked && !request.chassisNumber) return null;
   const current = await readVehicles(db, true);
   const existingPosition = current.findIndex(
     (item) => item.id === request.car.id,
   );
   const position = existingPosition >= 0 ? existingPosition : current.length;
   const car = normalizeVehicle(
-    { ...request.car, hidden: false, badge: 'New listing' },
+    {
+      ...request.car,
+      hidden: false,
+      badge: 'New listing',
+      verified: detailsChecked,
+    },
     position,
   );
   if (!car) return null;

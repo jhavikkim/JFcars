@@ -31,6 +31,7 @@ import Image from 'next/image';
 import type { Ref } from 'react';
 import type { CurrencyRates } from '@/lib/exchange-rates';
 import { cardPhotoUrl } from '@/lib/card-photo';
+import { listingStatusCopy } from '../seller-listing-copy';
 import type { MarketplaceMode } from './header';
 
 export function StorefrontResults({
@@ -100,6 +101,7 @@ export function StorefrontResults({
     f = flowCopy[lang],
     a = accessibilityCopy[lang];
   const pageSize = 6;
+  const lifecycle = listingStatusCopy[lang];
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visibleCars = filtered.slice(
@@ -197,7 +199,11 @@ export function StorefrontResults({
                   onClick={() => openVehicle(car)}
                 />
                 <span className="badge">
-                  {mode === 'rent' ? m.rentalTerms : localize(car.badge, lang)}
+                  {car.listingReservedAt
+                    ? lifecycle.reserved
+                    : mode === 'rent'
+                      ? m.rentalTerms
+                      : localize(car.badge, lang)}
                 </span>
                 {car.sample && (
                   <span className="sample-badge">
@@ -260,12 +266,21 @@ export function StorefrontResults({
                   </span>
                 </div>
                 <div className="verified">
-                  <Check />{' '}
-                  {mode === 'rent'
-                    ? u.insurance
-                    : car.verified
-                      ? u.inspected
-                      : localize(car.sellerType, lang)}
+                  {mode === 'rent' ? (
+                    <>
+                      <Check /> {u.insurance}
+                    </>
+                  ) : car.verified && !car.sample ? (
+                    <strong
+                      className="listing-verified-badge"
+                      title={lifecycle.reviewed}
+                    >
+                      <Check />
+                      {lifecycle.verified}
+                    </strong>
+                  ) : (
+                    localize(car.sellerType, lang)
+                  )}
                   <span>
                     {mode === 'rent'
                       ? u.options
@@ -296,12 +311,15 @@ export function StorefrontResults({
                       visibleCart.includes(car.id) ? 'view in-cart' : 'view'
                     }
                     onClick={() => onAddToCart(car.id)}
+                    disabled={Boolean(car.listingReservedAt)}
                   >
-                    {visibleCart.includes(car.id)
-                      ? u.inCart
-                      : mode === 'rent'
-                        ? u.book
-                        : u.addCart}
+                    {car.listingReservedAt
+                      ? lifecycle.reserved
+                      : visibleCart.includes(car.id)
+                        ? u.inCart
+                        : mode === 'rent'
+                          ? u.book
+                          : u.addCart}
                     <ShoppingCart />
                   </button>
                 </div>

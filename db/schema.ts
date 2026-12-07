@@ -49,10 +49,10 @@ export const authUsers = sqliteTable(
     passwordSalt: text('password_salt').notNull(),
     passwordIterations: integer('password_iterations').notNull(),
     role: text('role').notNull().default('user'),
-    dealerVerified: integer('dealer_verified', { mode: 'boolean' }).notNull().default(false),
-    disabled: integer('disabled', { mode: 'boolean' })
+    dealerVerified: integer('dealer_verified', { mode: 'boolean' })
       .notNull()
       .default(false),
+    disabled: integer('disabled', { mode: 'boolean' }).notNull().default(false),
     createdAt: text('created_at')
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -217,26 +217,50 @@ export const sellerInquiries = sqliteTable(
   ],
 );
 
-export const sellRequests = sqliteTable('sell_requests', {
-  id: text('id').primaryKey(),
-  userId: text('user_id'),
-  payload: text('payload').notNull(),
-  status: text('status').notNull().default('Pending'),
-  chassisNumber: text('chassis_number'),
-  firstPublishedAt: text('first_published_at'),
-  expiresAt: text('expires_at'),
-  soldAt: text('sold_at'),
-  createdAt: text('created_at')
-    .notNull()
-    .default(sql`CURRENT_TIMESTAMP`),
-}, (table) => [index('sell_requests_owner_status_idx').on(table.userId, table.status)]);
+export const sellRequests = sqliteTable(
+  'sell_requests',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id'),
+    payload: text('payload').notNull(),
+    status: text('status').notNull().default('Pending'),
+    chassisNumber: text('chassis_number'),
+    firstPublishedAt: text('first_published_at'),
+    expiresAt: text('expires_at'),
+    reservedAt: text('reserved_at'),
+    soldAt: text('sold_at'),
+    finalSalePriceXaf: integer('final_sale_price_xaf'),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('sell_requests_owner_status_idx').on(table.userId, table.status),
+  ],
+);
 
-export const listingDailyMetrics = sqliteTable('listing_daily_metrics', {
-  vehicleId: integer('vehicle_id').notNull(),
-  day: text('day').notNull(),
-  views: integer('views').notNull().default(0),
-  whatsappClicks: integer('whatsapp_clicks').notNull().default(0),
-}, (table) => [primaryKey({ columns: [table.vehicleId, table.day] })]);
+export const listingDailyMetrics = sqliteTable(
+  'listing_daily_metrics',
+  {
+    vehicleId: integer('vehicle_id').notNull(),
+    day: text('day').notNull(),
+    views: integer('views').notNull().default(0),
+    whatsappClicks: integer('whatsapp_clicks').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.vehicleId, table.day] })],
+);
+
+export const listingViewReceipts = sqliteTable(
+  'listing_view_receipts',
+  {
+    day: text('day').notNull(),
+    vehicleId: integer('vehicle_id').notNull(),
+    visitor: text('visitor').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.day, table.vehicleId, table.visitor] }),
+  ],
+);
 
 export const requestLimits = sqliteTable('request_limits', {
   key: text('key').primaryKey(),

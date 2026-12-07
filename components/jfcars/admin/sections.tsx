@@ -267,7 +267,13 @@ export function AdminSellerListings({
   sellRequests: SellRequest[];
   reviewSellRequest: (
     request: SellRequest,
-    action: 'sell-accept' | 'sell-reject',
+    action:
+      | 'sell-accept'
+      | 'sell-reject'
+      | 'sell-reserve'
+      | 'sell-release'
+      | 'sell-sold',
+    options?: { detailsChecked?: boolean; finalSalePriceXaf?: number },
   ) => Promise<void>;
 }) {
   return (
@@ -299,31 +305,109 @@ export function AdminSellerListings({
               {request.car.make} {request.car.model} ·{' '}
               {carPlace(request.car, 'en')} · {money(request.car.price, 'en')}
             </b>
-            <small>{request.soldAt ? 'Sold' : request.removed ? 'Removed' : request.expired ? 'Expired' : request.status}</small>
-            <small>{request.car.sellerType} · Chassis: {request.chassisNumber || 'Not provided'}</small>
-            {request.expiresAt && <small>Expires {request.expiresAt.slice(0, 10)}</small>}
+            <small>
+              {request.soldAt
+                ? 'Sold'
+                : request.removed
+                  ? 'Removed'
+                  : request.expired
+                    ? 'Expired'
+                    : request.reservedAt
+                      ? 'Reserved'
+                      : request.status}
+            </small>
+            <small>
+              {request.car.sellerType} · Chassis:{' '}
+              {request.chassisNumber || 'Not provided'}
+            </small>
+            {request.expiresAt && (
+              <small>Expires {request.expiresAt.slice(0, 10)}</small>
+            )}
             {request.status === 'Accepted' && (
-              <small>{request.views ?? 0} views · {request.inquiries ?? 0} enquiries · {request.whatsappClicks ?? 0} WhatsApp clicks</small>
+              <small>
+                {request.views ?? 0} views · {request.inquiries ?? 0} enquiries
+                · {request.whatsappClicks ?? 0} WhatsApp clicks
+              </small>
             )}
             {request.sellerEmail && (
               <a href={mailtoHref(request.sellerEmail)}>
                 {request.sellerEmail}
               </a>
             )}
-            <span className="request-actions">
-              <button
-                disabled={request.status !== 'Pending'}
-                onClick={() => void reviewSellRequest(request, 'sell-accept')}
+            {request.car.verified && <small>Listing verified</small>}
+            {request.finalSalePriceXaf !== undefined && (
+              <small>
+                Final sale price · {money(request.finalSalePriceXaf, 'en')}
+              </small>
+            )}
+            {request.status === 'Pending' && (
+              <form
+                className="request-actions"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void reviewSellRequest(request, 'sell-accept', {
+                    detailsChecked: new FormData(event.currentTarget).has(
+                      'detailsChecked',
+                    ),
+                  });
+                }}
               >
-                Publish
-              </button>
-              <button
-                disabled={request.status !== 'Pending'}
-                onClick={() => void reviewSellRequest(request, 'sell-reject')}
+                {request.chassisNumber && (
+                  <label>
+                    <input type="checkbox" name="detailsChecked" /> I checked
+                    the listing details and chassis number
+                  </label>
+                )}
+                <button>Publish</button>
+                <button
+                  type="button"
+                  className="reject-listing"
+                  onClick={() => void reviewSellRequest(request, 'sell-reject')}
+                >
+                  Reject
+                </button>
+              </form>
+            )}
+            {request.status === 'Accepted' && !request.soldAt && (
+              <form
+                className="request-actions"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void reviewSellRequest(request, 'sell-sold', {
+                    finalSalePriceXaf: Number(
+                      new FormData(event.currentTarget).get('price'),
+                    ),
+                  });
+                }}
               >
-                Reject
-              </button>
-            </span>
+                {(request.reservedAt ||
+                  (!request.expired && !request.removed)) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void reviewSellRequest(
+                        request,
+                        request.reservedAt ? 'sell-release' : 'sell-reserve',
+                      )
+                    }
+                  >
+                    {request.reservedAt ? 'Make available' : 'Mark reserved'}
+                  </button>
+                )}
+                <label>
+                  Final sale price (XAF)
+                  <input
+                    name="price"
+                    type="number"
+                    min={1}
+                    max={1_000_000_000_000}
+                    step={1}
+                    required
+                  />
+                </label>
+                <button>Mark sold</button>
+              </form>
+            )}
           </article>
         ))
       ) : (

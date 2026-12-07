@@ -839,7 +839,7 @@ export default function JFCarsApp({
           Number(c.engineLitres || 0) <= Number(engineMax)) &&
         (sellerType === 'Any' || c.sellerType === sellerType) &&
         (!verifiedOnly || c.verified === true) &&
-        (!availableOnly || c.available !== false) &&
+        (!availableOnly || (c.available !== false && !c.listingReservedAt)) &&
         (!latestOnly || Number(c.listedDaysAgo ?? 999) <= 7) &&
         (color === 'Any' || c.color === color) &&
         (transmission === 'Any' || c.transmission === transmission) &&
@@ -1687,7 +1687,10 @@ export default function JFCarsApp({
             key={`${mode}-${selectedCar.id}`}
             car={selectedCar}
             inventory={modeInventory.filter(
-              (candidate) => !candidate.hidden && candidate.available !== false,
+              (candidate) =>
+                !candidate.hidden &&
+                candidate.available !== false &&
+                !candidate.listingReservedAt,
             )}
             user={user}
             lang={lang}
@@ -1765,9 +1768,14 @@ export default function JFCarsApp({
             customerListings={openSellerListings}
             onListingChange={() => {
               void fetch('/api/marketplace', { cache: 'no-store' })
-                .then((response) => response.ok ? response.json() as Promise<{ inventory?: Car[] }> : null)
+                .then((response) =>
+                  response.ok
+                    ? (response.json() as Promise<{ inventory?: Car[] }>)
+                    : null,
+                )
                 .then((data) => {
-                  if (Array.isArray(data?.inventory)) setInventory(data.inventory);
+                  if (Array.isArray(data?.inventory))
+                    setInventory(data.inventory);
                 })
                 .catch(() => undefined);
             }}
@@ -1797,6 +1805,7 @@ export default function JFCarsApp({
             setOrders={setOrders}
             sellRequests={sellRequests}
             setSellRequests={setSellRequests}
+            onListingInventoryChanged={setInventory}
             onMarketplaceRevision={(revision) => {
               marketplaceRevisionRef.current = revision;
               setMarketplaceRevision(revision);
@@ -1821,12 +1830,7 @@ export default function JFCarsApp({
           }}
         />
       )}
-      {infoTopic && (
-        <InfoPanel
-          lang={lang}
-          close={() => setInfoTopic(null)}
-        />
-      )}
+      {infoTopic && <InfoPanel lang={lang} close={() => setInfoTopic(null)} />}
       {whatsappLink && (
         <a
           className="whatsapp-float"

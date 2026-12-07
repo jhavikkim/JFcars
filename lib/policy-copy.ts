@@ -35,6 +35,10 @@ export const policyCopy = {
     ],
     privacy: [
       [
+        'Traffic analytics',
+        'Where enabled, JFcars uses self-hosted Umami to count visits and page views. The collector receives the public page path and standard connection information. JFcars does not send account identifiers, phone numbers, form contents, or URL query and fragment values. The tracker uses no analytics cookies and respects browser privacy signals where available. A daily browser identifier helps count each listing view once.',
+      ],
+      [
         'Information we receive',
         'We receive the account and contact information you provide, your market and language preferences, and the details and attachments you submit in listings, enquiries, or service requests. For eBuy this includes product links, prices, and the requested delivery destination.',
       ],
@@ -93,6 +97,10 @@ export const policyCopy = {
       ],
     ],
     privacy: [
+      [
+        'Mesure d’audience',
+        'Lorsqu’il est activé, Umami, hébergé par JFcars, compte les visites et les pages vues. Il reçoit le chemin de la page publique et les informations habituelles de connexion. JFcars ne transmet ni identifiant de compte, ni numéro de téléphone, ni contenu de formulaire, ni paramètres ou fragments d’URL. Aucun cookie de mesure d’audience n’est utilisé et les signaux de confidentialité du navigateur sont respectés lorsqu’ils sont disponibles. Un identifiant quotidien du navigateur permet de compter une seule vue par annonce.',
+      ],
       [
         'Informations que nous recevons',
         'Nous recevons les informations de compte et de contact que vous fournissez, vos préférences de marché et de langue, ainsi que les données et pièces jointes de vos annonces et demandes. Pour eBuy, cela comprend les liens des produits, les prix et la destination de livraison.',
@@ -153,6 +161,10 @@ export const policyCopy = {
     ],
     privacy: [
       [
+        'Analítica de tráfico',
+        'Cuando está activado, JFcars aloja Umami para contar visitas y páginas vistas. El servicio recibe la ruta de la página pública y los datos habituales de conexión. JFcars no envía identificadores de cuenta, números de teléfono, contenido de formularios ni parámetros o fragmentos de la URL. El sistema no usa cookies de analítica y respeta las señales de privacidad del navegador cuando están disponibles. Un identificador diario del navegador permite contar una sola vista por anuncio.',
+      ],
+      [
         'Información que recibimos',
         'Recibimos los datos de cuenta y contacto que facilitas, tus preferencias de mercado e idioma y los datos y archivos que envías en anuncios y solicitudes. Para eBuy, esto incluye los enlaces, los precios y el destino de entrega.',
       ],
@@ -211,6 +223,10 @@ export const policyCopy = {
       ],
     ],
     privacy: [
+      [
+        'Análise de tráfego',
+        'Quando ativado, o Umami, alojado pela JFcars, conta visitas e visualizações de páginas. O serviço recebe o caminho da página pública e os dados habituais de ligação. A JFcars não envia identificadores de conta, números de telefone, conteúdos de formulários nem parâmetros ou fragmentos do URL. O sistema não usa cookies de análise e respeita os sinais de privacidade do navegador quando disponíveis. Um identificador diário do navegador ajuda a contar cada anúncio visto uma vez.',
+      ],
       [
         'Informações que recebemos',
         'Recebemos os dados de conta e de contacto que fornece, as preferências de mercado e de idioma e os dados e anexos que envia nos anúncios e pedidos. Para o eBuy, isto inclui as ligações, os preços e o destino de entrega dos produtos.',

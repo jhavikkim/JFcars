@@ -3,6 +3,41 @@
 The server checkout is `/opt/abe-management/sites/jfcars`. Use the
 [Nginx setup](nginx.md) for proxy and response headers.
 
+## First-party traffic analytics
+
+Run Umami in a separate Compose project. Its dashboard and PostgreSQL database
+stay off the public internet. Set `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET`
+in a root-readable `/etc/jfcars/analytics.env`. Generate each value separately
+with `openssl rand -hex 32`. Port 3011 must be available on the host.
+
+```bash
+docker compose --env-file /etc/jfcars/analytics.env -f ops/analytics/compose.yaml up -d
+```
+
+Use a trusted SSH port forward to open the dashboard at
+`http://127.0.0.1:3011`. Change its initial password, then add the
+`jfcars.4rbl.com` website and copy its website ID.
+
+```bash
+ssh -N -L 3011:127.0.0.1:3011 YOUR_VPS_SSH_TARGET
+sudo install -m 0644 ops/nginx/analytics.conf /etc/nginx/snippets/jfcars-analytics.conf
+```
+
+Include `/etc/nginx/snippets/jfcars-analytics.conf` in the JFcars HTTPS server
+block and run `sudo nginx -t && sudo systemctl reload nginx`. If you chose a
+different loopback port, update the Nginx proxy target to match.
+Set `JFCARS_UMAMI_WEBSITE_ID` in JFcars' main `.env` and rebuild the web service.
+Open the public homepage and confirm a page view in the Umami dashboard.
+
+Use monthly visitors from Umami alongside enquiry rates in **Admin → Listing
+metrics** when reviewing the free launch offer. The first-party collector
+sends public page paths without URL parameters or form content and adds
+no analytics cookies. Umami's separate PostgreSQL volume is outside the
+JFcars volume archive below. Leaving the website ID blank disables collection.
+
+- [Umami installation](https://docs.umami.is/docs/install)
+- [Umami collection API](https://docs.umami.is/docs/api/sending-stats)
+
 ## Nightly offsite backup
 
 Configure a private Cloudflare R2 bucket and an rclone S3 remote scoped to

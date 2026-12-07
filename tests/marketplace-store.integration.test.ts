@@ -20,7 +20,12 @@ import {
   saveAccountState,
 } from '../lib/marketplace-store';
 import type { Car } from '../lib/marketplace/types';
-import { recordListingEvent, readListingLaunchMetrics } from '../lib/listing-store';
+import {
+  ListingUnavailableError,
+  recordListingEvent,
+  readListingLaunchMetrics,
+  updateListingSale,
+} from '../lib/listing-store';
 
 const migrations = [
   '0000_jfcars_marketplace.sql',
@@ -35,6 +40,7 @@ const migrations = [
   '0009_email_verification.sql',
   '0010_certain_green_goblin.sql',
   '0011_lucky_pete_wisdom.sql',
+  '0012_listing_lifecycle_and_unique_views.sql',
 ];
 
 async function applyMigrations(db: D1Database, names: string[]) {
@@ -573,32 +579,137 @@ void test('launch listings enforce private reservations and only count visible l
       createSellRequest(db, 'c', 'private-seller', car(904), 'TESTCHASSIS003'),
     ]);
     assert.equal(submissions.filter(Boolean).length, 2);
-    assert.equal(await createSellRequest(db, 'dealer', 'private-seller',
-      { ...car(905), sellerType: 'Dealer' }, 'TESTCHASSIS004'), null);
+    assert.equal(
+      await createSellRequest(
+        db,
+        'dealer',
+        'private-seller',
+        { ...car(905), sellerType: 'Dealer' },
+        'TESTCHASSIS004',
+      ),
+      null,
+    );
     const requests = await readSellRequests(db, { ownerId: 'private-seller' });
     assert.equal(requests.length, 2);
-    assert.deepEqual(await readSellRequests(db, { ownerId: 'different-seller' }), []);
+    assert.deepEqual(
+      await readSellRequests(db, { ownerId: 'different-seller' }),
+      [],
+    );
     const request = requests[0];
     assert.ok(request?.chassisNumber);
-    assert.ok(await acceptSellRequest(db, request.id));
+    assert.ok((await acceptSellRequest(db, request.id, true))?.car.verified);
     const [published] = await readSellRequests(db, { requestId: request.id });
     assert.ok(published.firstPublishedAt);
     assert.ok(published.expiresAt);
-    await recordListingEvent(db, request.car.id, 'view');
+    await Promise.all([
+      recordListingEvent(db, request.car.id, 'view', 'visitor-a'),
+      recordListingEvent(db, request.car.id, 'view', 'visitor-a'),
+      recordListingEvent(db, request.car.id, 'view', 'visitor-b'),
+    ]);
     await recordListingEvent(db, request.car.id, 'whatsapp');
     const [withMetrics] = await readSellRequests(db, { requestId: request.id });
-    assert.equal(withMetrics.views, 1);
+    assert.equal(withMetrics.views, 2);
     assert.equal(withMetrics.whatsappClicks, 1);
-    await db.prepare("UPDATE sell_requests SET expires_at = datetime('now', '-1 minute') WHERE id = ?")
-      .bind(request.id).run();
-    await recordListingEvent(db, request.car.id, 'view');
-    assert.equal((await readVehicles(db)).some((item) => item.id === request.car.id), false);
-    assert.equal((await readVehicles(db, true)).some((item) => item.id === request.car.id), true);
+    await db
+      .prepare(
+        "UPDATE sell_requests SET expires_at = datetime('now', '-1 minute') WHERE id = ?",
+      )
+      .bind(request.id)
+      .run();
+    await recordListingEvent(db, request.car.id, 'view', 'visitor-c');
+    assert.equal(
+      (await readVehicles(db)).some((item) => item.id === request.car.id),
+      false,
+    );
+    assert.equal(
+      (await readVehicles(db, true)).some((item) => item.id === request.car.id),
+      true,
+    );
     const [expired] = await readSellRequests(db, { requestId: request.id });
-    assert.equal(expired.views, 1);
+    assert.equal(expired.views, 2);
     assert.equal(expired.canRenew, true);
-    assert.equal((await readListingLaunchMetrics(db)).totals.active_listings, 0);
-    assert.ok(await createSellRequest(db, 'replacement', 'private-seller', car(906), 'TESTCHASSIS005'));
+    assert.equal(
+      (await readListingLaunchMetrics(db)).totals.active_listings,
+      0,
+    );
+    assert.ok(
+      await createSellRequest(
+        db,
+        'replacement',
+        'private-seller',
+        car(906),
+        'TESTCHASSIS005',
+      ),
+    );
+  } finally {
+    await dispose();
+  }
+});
+
+void test('listing reservations stay visible and final sale prices are private', async () => {
+  const { db, dispose } = await database();
+  try {
+    await ensureNormalizedData(db);
+    const car = { ...validCar(), sellerType: 'Private' as const };
+    await createSellRequest(db, 'sale', 'seller', car, 'TESTCHASSIS001');
+    await acceptSellRequest(db, 'sale', true);
+    assert.equal(
+      await updateListingSale(db, 'sale', 'other', 'reserve', null),
+      false,
+    );
+    assert.equal(
+      await updateListingSale(db, 'sale', 'seller', 'reserve', null),
+      true,
+    );
+    const [reserved] = await readVehicles(db, false, car.id);
+    assert.ok(reserved.listingReservedAt);
+    const order = {
+      id: 'reserved-order',
+      userId: 'buyer',
+      email: 'buyer@example.test',
+      items: [
+        {
+          carId: car.id,
+          vehicle: 'Toyota Hilux',
+          kind: 'buy' as const,
+          amount: car.price,
+        },
+      ],
+      total: car.price,
+    };
+    await assert.rejects(createOrder(db, order, true), ListingUnavailableError);
+    assert.deepEqual(await readOrders(db), []);
+    assert.equal(
+      await updateListingSale(db, 'sale', 'seller', 'release', null),
+      true,
+    );
+    assert.equal(
+      (await readVehicles(db, false, car.id))[0].listingReservedAt,
+      undefined,
+    );
+    await createOrder(db, order, true);
+    assert.equal((await readOrders(db))[0].items.length, 1);
+    assert.equal(
+      await updateListingSale(db, 'sale', 'seller', 'sold', -10),
+      false,
+    );
+    assert.equal(
+      await updateListingSale(db, 'sale', 'seller', 'sold', 18_500_000),
+      true,
+    );
+    assert.equal(
+      await updateListingSale(db, 'sale', 'seller', 'sold', 12_000_000),
+      false,
+    );
+    assert.equal(
+      (await readSellRequests(db, { ownerId: 'seller' }))[0].finalSalePriceXaf,
+      18_500_000,
+    );
+    assert.deepEqual(await readVehicles(db, false, car.id), []);
+    assert.equal(
+      'finalSalePriceXaf' in (await readVehicles(db, true, car.id))[0],
+      false,
+    );
   } finally {
     await dispose();
   }

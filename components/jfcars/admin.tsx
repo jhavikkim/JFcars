@@ -54,6 +54,7 @@ export function AdminPanel({
   setOrders,
   sellRequests,
   setSellRequests,
+  onListingInventoryChanged,
   onMarketplaceRevision,
   persistenceStatus,
   persistenceError,
@@ -73,6 +74,7 @@ export function AdminPanel({
   setOrders: (orders: OrderRecord[]) => void;
   sellRequests: SellRequest[];
   setSellRequests: (requests: SellRequest[]) => void;
+  onListingInventoryChanged: (inventory: Car[]) => void;
   onMarketplaceRevision: (revision: number) => void;
   persistenceStatus: AdminPersistenceStatus;
   persistenceError: boolean;
@@ -166,13 +168,19 @@ export function AdminPanel({
   };
   const reviewSellRequest = async (
     request: SellRequest,
-    action: 'sell-accept' | 'sell-reject',
+    action:
+      | 'sell-accept'
+      | 'sell-reject'
+      | 'sell-reserve'
+      | 'sell-release'
+      | 'sell-sold',
+    options?: { detailsChecked?: boolean; finalSalePriceXaf?: number },
   ) => {
     try {
       const response = await fetch('/api/admin', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action, id: request.id }),
+        body: JSON.stringify({ action, id: request.id, ...options }),
       });
       if (!response.ok) {
         setReviewError(
@@ -182,6 +190,26 @@ export function AdminPanel({
         );
         return;
       }
+      if (
+        action === 'sell-reserve' ||
+        action === 'sell-release' ||
+        action === 'sell-sold'
+      ) {
+        const data = await fetch('/api/marketplace', {
+          cache: 'no-store',
+        }).then((reply) => {
+          if (!reply.ok) throw new Error('Could not reload marketplace');
+          return reply.json() as Promise<{
+            sellRequests: SellRequest[];
+            inventory: Car[];
+          }>;
+        });
+        setSellRequests(data.sellRequests);
+        onListingInventoryChanged(data.inventory);
+        setReviewError('');
+        return;
+      }
+      let publishedCar: Car | undefined;
       if (action === 'sell-accept') {
         const result = (await response.json()) as {
           car: Car;
@@ -189,7 +217,8 @@ export function AdminPanel({
         };
         if (Number.isInteger(result.revision))
           onMarketplaceRevision(result.revision);
-        setInventory([
+        publishedCar = result.car;
+        onListingInventoryChanged([
           result.car,
           ...inventory.filter((car) => car.id !== result.car.id),
         ]);
@@ -201,6 +230,7 @@ export function AdminPanel({
             ? {
                 ...item,
                 status: action === 'sell-accept' ? 'Accepted' : 'Rejected',
+                ...(publishedCar ? { car: publishedCar } : {}),
               }
             : item,
         ),

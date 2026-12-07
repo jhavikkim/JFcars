@@ -14,7 +14,12 @@ import {
 } from '@/lib/marketplace-store';
 import { readJsonObject } from '@/lib/request-body';
 import { rateLimitClientIp } from '@/lib/client-ip';
-import { isValidEmailAddress, normalizePhoneNumber, normalizeWhatsAppNumber } from '@/lib/contact';
+import { hashOpaqueToken } from '@/lib/auth';
+import {
+  isValidEmailAddress,
+  normalizePhoneNumber,
+  normalizeWhatsAppNumber,
+} from '@/lib/contact';
 import {
   galleryItemLimit,
   normalizeGalleryRecords,
@@ -23,7 +28,11 @@ import {
 import type { Car } from '@/lib/marketplace/types';
 import { VEHICLE_SELLING_ENABLED } from '@/components/jfcars/config';
 import { normalizeChassisNumber } from '@/lib/listing-launch';
-import { publicListingCondition, recordListingEvent } from '@/lib/listing-store';
+import {
+  listingNotReserved,
+  publicListingCondition,
+  recordListingEvent,
+} from '@/lib/listing-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -360,15 +369,43 @@ export async function POST(request: Request) {
     if (action === 'listing-event') {
       const carId = body.carId;
       const event = body.event;
-      if (typeof carId !== 'number' || !Number.isSafeInteger(carId) || carId <= 0 ||
-          (event !== 'view' && event !== 'whatsapp'))
+      if (
+        typeof carId !== 'number' ||
+        !Number.isSafeInteger(carId) ||
+        carId <= 0 ||
+        (event !== 'view' && event !== 'whatsapp')
+      )
         return json({ error: 'Invalid listing event' }, { status: 400 });
       if (!adminRequest) {
-        const owner = userId && await db.prepare(`SELECT 1 FROM sell_request_details AS d
+        const owner =
+          userId &&
+          (await db
+            .prepare(`SELECT 1 FROM sell_request_details AS d
           JOIN sell_requests AS r ON r.id = d.request_id
           WHERE d.vehicle_id = ? AND r.user_id = ? AND r.status = 'Accepted'`)
-          .bind(carId, userId).first();
-        if (!owner) await recordListingEvent(db, carId, event);
+            .bind(carId, userId)
+            .first());
+        if (!owner) {
+          const browser =
+            typeof body.visitor === 'string' &&
+            /^[a-f0-9-]{36}$/.test(body.visitor)
+              ? body.visitor
+              : null;
+          const day = new Date().toISOString().slice(0, 10);
+          const identity = userId
+            ? `account:${userId}`
+            : browser
+              ? `browser:${browser}`
+              : `fallback:${rateLimitClientIp(request.headers, (env as { JFCARS_CLIENT_IP_SOURCE?: string }).JFCARS_CLIENT_IP_SOURCE)}:${request.headers.get('user-agent')?.slice(0, 300) ?? ''}`;
+          await recordListingEvent(
+            db,
+            carId,
+            event,
+            event === 'view'
+              ? await hashOpaqueToken(`${day}:${identity}`)
+              : undefined,
+          );
+        }
       }
       return json({ ok: true });
     }
@@ -390,7 +427,7 @@ export async function POST(request: Request) {
            (id, user_id, car_id, customer, phone, message)
            SELECT ?, ?, id, ?, ?, ? FROM vehicles
            WHERE id = ? AND available = 1 AND (? = 1 OR sample = 0)
-           AND ${publicListingCondition}
+           AND ${publicListingCondition} AND ${listingNotReserved}
            AND NOT EXISTS (
              SELECT 1 FROM seller_inquiries AS existing
              WHERE existing.car_id = vehicles.id AND existing.phone = ?

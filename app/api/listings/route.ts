@@ -1,6 +1,10 @@
 import { VEHICLE_SELLING_ENABLED } from '@/components/jfcars/config';
 import { listingDays, privateListingLimit } from '@/lib/listing-launch';
-import { reservedPrivateSlots } from '@/lib/listing-store';
+import {
+  listingSalePrice,
+  reservedPrivateSlots,
+  updateListingSale,
+} from '@/lib/listing-store';
 import {
   ensureNormalizedData,
   readSellRequests,
@@ -44,21 +48,28 @@ export async function POST(request: Request) {
     return json({ error: parsed.error }, { status: parsed.status });
   const { action, id } = parsed.value;
   if (
-    (action !== 'sold' && action !== 'renew') ||
+    (action !== 'sold' &&
+      action !== 'renew' &&
+      action !== 'reserve' &&
+      action !== 'release') ||
     typeof id !== 'string' ||
     id.length > 64
   )
     return json({ error: 'Invalid listing update' }, { status: 400 });
   try {
     const db = await ensureDatabase();
-    const update =
-      action === 'sold'
-        ? db
-            .prepare(`UPDATE sell_requests SET sold_at = CURRENT_TIMESTAMP
-          WHERE id = ? AND user_id = ? AND status = 'Accepted' AND sold_at IS NULL`)
-            .bind(id, user.id)
-        : db
-            .prepare(`UPDATE sell_requests SET expires_at = datetime('now', ?)
+    let changed: boolean;
+    if (action !== 'renew') {
+      const price = listingSalePrice(parsed.value.finalSalePriceXaf);
+      if (action === 'sold' && price === null)
+        return json(
+          { error: 'Enter the final sale price in XAF.' },
+          { status: 400 },
+        );
+      changed = await updateListingSale(db, id, user.id, action, price);
+    } else {
+      const result = await db
+        .prepare(`UPDATE sell_requests SET expires_at = datetime('now', ?)
           WHERE id = ? AND user_id = ? AND status = 'Accepted' AND sold_at IS NULL
           AND (expires_at IS NULL OR expires_at <= datetime('now', '+7 days'))
           AND EXISTS (SELECT 1 FROM sell_request_details AS d JOIN vehicles AS v
@@ -70,16 +81,18 @@ export async function POST(request: Request) {
               sell_requests.expires_at > CURRENT_TIMESTAMP OR
               (${reservedPrivateSlots}) < ?
             ))))`)
-            .bind(
-              `+${listingDays} days`,
-              id,
-              user.id,
-              user.id,
-              user.id,
-              privateListingLimit,
-            );
-    const result = await update.run();
-    return result.meta.changes
+        .bind(
+          `+${listingDays} days`,
+          id,
+          user.id,
+          user.id,
+          user.id,
+          privateListingLimit,
+        )
+        .run();
+      changed = Boolean(result.meta.changes);
+    }
+    return changed
       ? json({ ok: true })
       : json(
           { error: 'Listing cannot be updated', code: 'listing_unavailable' },

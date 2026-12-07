@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { env } from 'cloudflare:workers';
 import { CarPageActions } from '@/components/jfcars/car-page-actions';
+import { listingStatusCopy } from '@/components/jfcars/seller-listing-copy';
 import {
   carPlace,
   localize,
@@ -147,6 +148,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 export default async function CarPage(props: PageProps) {
   const { car, locale, name, title, price, location } = await pageData(props);
   const labels = words[locale];
+  const lifecycle = listingStatusCopy[locale];
   const href = new URL(carPagePath(car.id, locale), await carPageOrigin()).href;
   const storefront = await readStorefrontPresentation(await ensureDatabase());
   const contact = (env as { JFCARS_WHATSAPP_NUMBER?: string })
@@ -174,7 +176,18 @@ export default async function CarPage(props: PageProps) {
         />
         <section className="car-page-detail">
           {car.sample && <p>{labels.example}</p>}
+          {car.verified && !car.sample && (
+            <p>
+              <strong
+                className="listing-verified-badge"
+                title={lifecycle.reviewed}
+              >
+                {lifecycle.verified}
+              </strong>
+            </p>
+          )}
           <h1>{name}</h1>
+          {car.listingReservedAt && <p>{lifecycle.reserved}</p>}
           <p className="car-page-price">{price}</p>
           <p>
             {location} · {numberFor(car.km, locale)} {labels.mileage} ·{' '}
@@ -185,7 +198,7 @@ export default async function CarPage(props: PageProps) {
             lang={locale}
             href={href}
             title={title}
-            whatsapp={whatsapp}
+            whatsapp={car.listingReservedAt ? '' : whatsapp}
             sample={Boolean(car.sample)}
           />
           <a

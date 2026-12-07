@@ -41,7 +41,7 @@ import {
 import { useDialog } from '@/components/jfcars/useDialog';
 import { whatsappHref } from '@/lib/contact';
 import type { CurrencyRates } from '@/lib/exchange-rates';
-import { sellerListingCopy } from './seller-listing-copy';
+import { listingStatusCopy, sellerListingCopy } from './seller-listing-copy';
 import { trackListingEvent } from './listing-events';
 import { carPagePath } from '@/lib/car-links';
 import { shareCar } from './car-page-actions';
@@ -88,6 +88,7 @@ export function VehicleDetails({
   const [viewerOpen, setViewerOpen] = useState(false);
   const [shareStatus, setShareStatus] = useState('');
   const listingLabels = sellerListingCopy[lang];
+  const lifecycle = listingStatusCopy[lang];
   useEffect(() => {
     if (mode === 'buy' && !car.sample) trackListingEvent(car.id, 'view');
   }, [car.id, car.sample, mode]);
@@ -472,13 +473,22 @@ export function VehicleDetails({
         </div>
         <div className="detail-summary">
           <p className="auth-kicker">
-            {car.verified
-              ? u.inspected
-              : localize(car.sellerType || 'Dealer', lang)}
+            {car.verified && !car.sample ? (
+              <strong
+                className="listing-verified-badge"
+                title={lifecycle.reviewed}
+              >
+                <Check />
+                {lifecycle.verified}
+              </strong>
+            ) : (
+              localize(car.sellerType || 'Dealer', lang)
+            )}
           </p>
           <h2>
             {car.make} {car.model}
           </h2>
+          {car.listingReservedAt && <p>{lifecycle.reserved}</p>}
           {car.sample && (
             <p className="sample-detail-note">
               {lang === 'fr'
@@ -508,6 +518,7 @@ export function VehicleDetails({
           )}
           <button
             className={added ? 'detail-added' : ''}
+            disabled={Boolean(car.listingReservedAt)}
             onClick={() => {
               add();
               setAdded(true);
@@ -516,14 +527,15 @@ export function VehicleDetails({
             {added ? labels.added : mode === 'rent' ? u.book : u.addCart}
             {added ? <Check /> : <ShoppingCart />}
           </button>
-          {whatsappLink && (
+          {whatsappLink && !car.listingReservedAt && (
             <a
               className="detail-whatsapp"
               href={whatsappLink}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => {
-                if (mode === 'buy' && !car.sample) trackListingEvent(car.id, 'whatsapp');
+                if (mode === 'buy' && !car.sample)
+                  trackListingEvent(car.id, 'whatsapp');
               }}
             >
               <MessageCircle />
@@ -532,19 +544,27 @@ export function VehicleDetails({
           )}
           {mode === 'buy' && (
             <>
-              <button type="button" className="contact-seller" onClick={() => void shareListing()}>{listingLabels.share}</button>
+              <button
+                type="button"
+                className="contact-seller"
+                onClick={() => void shareListing()}
+              >
+                {listingLabels.share}
+              </button>
               {shareStatus && <output>{shareStatus}</output>}
             </>
           )}
-          <button
-            className="contact-seller"
-            onClick={() => setContactOpen((v) => !v)}
-            aria-expanded={contactOpen}
-          >
-            {u.contact}
-            {contactOpen ? <X /> : <ArrowRight />}
-          </button>
-          {contactOpen && (
+          {!car.listingReservedAt && (
+            <button
+              className="contact-seller"
+              onClick={() => setContactOpen((v) => !v)}
+              aria-expanded={contactOpen}
+            >
+              {u.contact}
+              {contactOpen ? <X /> : <ArrowRight />}
+            </button>
+          )}
+          {contactOpen && !car.listingReservedAt && (
             <form
               className="seller-contact"
               onSubmit={async (e) => {
@@ -1011,7 +1031,11 @@ export function ComparePanel({
                   <dd>{carPlace(c, lang)}</dd>
                 </div>
               </dl>
-              <button className="compare-cart" onClick={() => add(c.id)}>
+              <button
+                className="compare-cart"
+                disabled={Boolean(c.listingReservedAt)}
+                onClick={() => add(c.id)}
+              >
                 {mode === 'rent' ? u.book : compareCopy[lang].add}{' '}
                 <ShoppingCart />
               </button>

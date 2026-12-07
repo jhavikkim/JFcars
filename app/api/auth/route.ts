@@ -10,10 +10,16 @@ import {
   verifyPassword,
 } from '@/lib/auth';
 import { env } from 'cloudflare:workers';
-import { emailLanguage, sendPasswordResetEmail, sendVerificationEmail, type EmailLanguage } from '@/lib/email';
+import {
+  emailLanguage,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+  type EmailLanguage,
+} from '@/lib/email';
 import { ensureDatabase, json, sameOrigin } from '@/lib/site-db';
 import { readJsonObject } from '@/lib/request-body';
 import { rateLimitClientIp } from '@/lib/client-ip';
+import { normalizePhoneNumber } from '@/lib/contact';
 
 export const dynamic = 'force-dynamic';
 
@@ -148,6 +154,15 @@ export async function POST(request: Request) {
 
     if (action === 'signup') {
       const name = safeName(body.name);
+      const suppliedPhone =
+        typeof body.phone === 'string' ? body.phone.trim() : '';
+      const phone =
+        suppliedPhone.length <= 40 ? normalizePhoneNumber(suppliedPhone) : '';
+      if (suppliedPhone && !phone)
+        return json(
+          { code: 'invalid_phone', error: 'Enter a valid phone number.' },
+          { status: 400 },
+        );
       const language = (
         body.language === 'fr' ||
         body.language === 'es' ||
@@ -187,10 +202,10 @@ export async function POST(request: Request) {
         db
           .prepare(
             `INSERT INTO user_profiles
-             (user_id, name, preferred_language, preferred_currency, updated_at)
-             VALUES (?, ?, ?, 'XAF', CURRENT_TIMESTAMP)`,
+             (user_id, name, phone, preferred_language, preferred_currency, updated_at)
+             VALUES (?, ?, ?, ?, 'XAF', CURRENT_TIMESTAMP)`,
           )
-          .bind(userId, name, language),
+          .bind(userId, name, phone, language),
       ]);
       const token = await createEmailVerificationToken(db, userId);
       try {

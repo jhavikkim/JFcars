@@ -4,24 +4,31 @@ import { loadServerCatalog } from '@/lib/catalog';
 import { createOrder } from '@/lib/marketplace-store';
 import type { OrderItem } from '@/lib/marketplace/types';
 import { readJsonObject } from '@/lib/request-body';
+import { ListingUnavailableError } from '@/lib/listing-store';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  if (!sameOrigin(request)) return json({ error: 'Request origin is not allowed' }, { status: 403 });
+  if (!sameOrigin(request))
+    return json({ error: 'Request origin is not allowed' }, { status: 403 });
   const user = await requestUser(request);
-  if (!user)
-    return json({ error: 'Sign in required' }, { status: 401 });
+  if (!user) return json({ error: 'Sign in required' }, { status: 401 });
   const identity = user;
   const parsed = await readJsonObject(request, 50_000);
   if (!parsed.ok)
     return json({ error: parsed.error }, { status: parsed.status });
   const body = parsed.value;
   const requested = Array.isArray(body.items) ? body.items : [];
-  const requestKey = typeof body.requestKey === 'string' && /^[0-9a-f-]{36}$/i.test(body.requestKey)
-    ? body.requestKey : undefined;
+  const requestKey =
+    typeof body.requestKey === 'string' &&
+    /^[0-9a-f-]{36}$/i.test(body.requestKey)
+      ? body.requestKey
+      : undefined;
   if (requested.length > 20)
-    return json({ error: 'A request can contain up to 20 items', code: 'too_many_items' }, { status: 400 });
+    return json(
+      { error: 'A request can contain up to 20 items', code: 'too_many_items' },
+      { status: 400 },
+    );
   if (!requested.length)
     return json({ error: 'Order is empty' }, { status: 400 });
   const rentalDetails =
@@ -65,10 +72,20 @@ export async function POST(request: Request) {
     const db = await ensureDatabase();
     const previousOrder = async () => {
       if (!requestKey) return null;
-      const previous = await db.prepare(`SELECT id, items, total FROM orders
-        WHERE user_id = ? AND request_key = ?`).bind(identity.id, requestKey)
+      const previous = await db
+        .prepare(`SELECT id, items, total FROM orders
+        WHERE user_id = ? AND request_key = ?`)
+        .bind(identity.id, requestKey)
         .first<{ id: string; items: string; total: number }>();
-      return previous && json({ ok: true, orderId: previous.id, items: JSON.parse(previous.items), total: previous.total });
+      return (
+        previous &&
+        json({
+          ok: true,
+          orderId: previous.id,
+          items: JSON.parse(previous.items),
+          total: previous.total,
+        })
+      );
     };
     const previous = await previousOrder();
     if (previous) return previous;
@@ -84,7 +101,11 @@ export async function POST(request: Request) {
       const key = `${carId}:${kind}`;
       if (!Number.isFinite(carId) || seen.has(key)) return [];
       const car = catalog.find(
-        (item) => item.id === carId && !item.hidden && item.available !== false,
+        (item) =>
+          item.id === carId &&
+          !item.hidden &&
+          item.available !== false &&
+          !item.listingReservedAt,
       );
       if (!car || !Number.isFinite(car.price) || car.price <= 0) {
         unavailable.push(index);
@@ -123,24 +144,63 @@ export async function POST(request: Request) {
     });
     if (!items.length || items.length !== requested.length)
       return json(
-        { error: 'One or more listings are unavailable', code: 'unavailable_items', unavailable },
+        {
+          error: 'One or more listings are unavailable',
+          code: 'unavailable_items',
+          unavailable,
+        },
         { status: 409 },
       );
     const total = items.reduce((sum, item) => sum + item.amount, 0);
     try {
-      await createOrder(db, { id, userId: identity.id, email: identity.email, items, total, requestKey });
+      await createOrder(
+        db,
+        {
+          id,
+          userId: identity.id,
+          email: identity.email,
+          items,
+          total,
+          requestKey,
+        },
+        true,
+      );
     } catch (error) {
       const existing = await previousOrder();
       if (existing) return existing;
+      if (error instanceof ListingUnavailableError)
+        return json(
+          {
+            error: 'One or more listings are unavailable',
+            code: 'unavailable_items',
+          },
+          { status: 409 },
+        );
       throw error;
     }
     const [subject, confirmation] = {
-      en: ['JFcars received your request', 'Our team will review availability and contact you.'],
-      fr: ['JFcars a reçu votre demande', 'Notre équipe vérifiera la disponibilité et vous contactera.'],
-      es: ['JFcars recibió tu solicitud', 'Nuestro equipo comprobará la disponibilidad y se pondrá en contacto contigo.'],
-      pt: ['A JFcars recebeu o seu pedido', 'A nossa equipa verificará a disponibilidade e entrará em contacto.'],
+      en: [
+        'JFcars received your request',
+        'Our team will review availability and contact you.',
+      ],
+      fr: [
+        'JFcars a reçu votre demande',
+        'Notre équipe vérifiera la disponibilité et vous contactera.',
+      ],
+      es: [
+        'JFcars recibió tu solicitud',
+        'Nuestro equipo comprobará la disponibilidad y se pondrá en contacto contigo.',
+      ],
+      pt: [
+        'A JFcars recebeu o seu pedido',
+        'A nossa equipa verificará a disponibilidade e entrará em contacto.',
+      ],
     }[emailLanguage(body.language)];
-    await notifyCustomer(identity.email, subject, `${confirmation}\n\n${items.map((item) => item.vehicle).join('\n')}\n\n${id}\n${publicSiteUrl()}`);
+    await notifyCustomer(
+      identity.email,
+      subject,
+      `${confirmation}\n\n${items.map((item) => item.vehicle).join('\n')}\n\n${id}\n${publicSiteUrl()}`,
+    );
     return json({ ok: true, orderId: id, items, total });
   } catch {
     return json({ error: 'Order service unavailable' }, { status: 503 });

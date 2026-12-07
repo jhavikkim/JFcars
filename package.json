@@ -1,5 +1,5 @@
 {
-  "name": "sites-project",
+  "name": "jfcars",
   "version": "0.1.0",
   "private": true,
   "engines": {
@@ -16,7 +16,8 @@
     "db:generate": "drizzle-kit generate",
     "test": "node --import tsx --test tests/*.test.mjs tests/*.test.ts",
     "lint": "oxlint",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "1.7.0",
@@ -44,6 +45,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",
     "@cloudflare/workers-types": "4.20260515.1",
+    "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",

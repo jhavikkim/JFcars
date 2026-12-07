@@ -36,6 +36,7 @@ export type Car = {
   rentable?: boolean;
   dailyRate?: number;
   listingExpiresAt?: string;
+  listingReservedAt?: string;
   listingSoldAt?: string;
 };
 
@@ -81,7 +82,9 @@ export type SellRequest = {
   chassisNumber?: string;
   firstPublishedAt?: string;
   expiresAt?: string;
+  reservedAt?: string;
   soldAt?: string;
+  finalSalePriceXaf?: number;
   removed?: boolean;
   expired?: boolean;
   canRenew?: boolean;

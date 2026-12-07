@@ -122,12 +122,29 @@ export function AccountLayer({
   const [recovery, setRecovery] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const authFormRef = useRef<HTMLFormElement>(null);
-  const checkoutAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const checkoutAttempt = useRef<{ fingerprint: string; key: string } | null>(
+    null,
+  );
   const f = flowCopy[lang];
   const u = ui[lang];
   const p = profileCopy[lang];
   const a = accessibilityCopy[lang];
   const m = marketCopy[lang];
+  const signupPhone = {
+    en: ['Phone or WhatsApp (optional)', 'Enter a valid phone number.'],
+    fr: [
+      'Téléphone ou WhatsApp (facultatif)',
+      'Saisissez un numéro de téléphone valide.',
+    ],
+    es: [
+      'Teléfono o WhatsApp (opcional)',
+      'Introduce un número de teléfono válido.',
+    ],
+    pt: [
+      'Telefone ou WhatsApp (opcional)',
+      'Introduza um número de telefone válido.',
+    ],
+  }[lang];
   const authText = {
     en: {
       passwordHint: 'Use 10–128 characters.',
@@ -273,6 +290,9 @@ export function AccountLayer({
           email: formValue(data, 'authEmail'),
           password: formValue(data, 'authPassword'),
           language: lang,
+          ...(authMode === 'signup'
+            ? { phone: formValue(data, 'authPhone') }
+            : {}),
         }),
       });
       const result = (await response.json().catch(() => ({}))) as {
@@ -280,6 +300,10 @@ export function AccountLayer({
         verificationRequired?: boolean;
       };
       if (!response.ok) {
+        if (result.code === 'invalid_phone') {
+          setAuthError(signupPhone[1]);
+          return;
+        }
         if (response.status === 403 && result.code === 'email_unverified') {
           setAuthError(authText.verifyFirst);
           setVerificationPending(true);
@@ -435,12 +459,26 @@ export function AccountLayer({
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...requestData, language: lang, requestKey: checkoutAttempt.current.key }),
+        body: JSON.stringify({
+          ...requestData,
+          language: lang,
+          requestKey: checkoutAttempt.current.key,
+        }),
       });
       if (!response.ok) {
-        const failure = await response.json() as { code?: string; unavailable?: number[] };
+        const failure = (await response.json()) as {
+          code?: string;
+          unavailable?: number[];
+        };
         if (failure.code === 'too_many_items') {
-          setNotice({ en: 'Submit up to 20 items per request.', fr: 'Envoyez jusqu’à 20 articles par demande.', es: 'Envía hasta 20 artículos por solicitud.', pt: 'Envie até 20 artigos por pedido.' }[lang]);
+          setNotice(
+            {
+              en: 'Submit up to 20 items per request.',
+              fr: 'Envoyez jusqu’à 20 articles par demande.',
+              es: 'Envía hasta 20 artículos por solicitud.',
+              pt: 'Envie até 20 artigos por pedido.',
+            }[lang],
+          );
           return;
         }
         const unavailable = failure.unavailable?.flatMap((index) => {
@@ -578,50 +616,71 @@ export function AccountLayer({
                   required
                 />
               </label>
-              {!recovery && <label>
-                {f.password}
-                <div className="auth-password-field">
+              {!recovery && authMode === 'signup' && (
+                <label>
+                  {signupPhone[0]}
                   <input
-                    name="authPassword"
-                    type={passwordVisible ? 'text' : 'password'}
-                    autoComplete={
-                      authMode === 'signin'
-                        ? 'current-password'
-                        : 'new-password'
-                    }
-                    minLength={10}
-                    maxLength={128}
-                    required
+                    name="authPhone"
+                    type="tel"
+                    autoComplete="tel"
+                    maxLength={40}
                   />
-                  <button
-                    type="button"
-                    className="auth-password-toggle"
-                    aria-label={
-                      passwordVisible
-                        ? authText.hidePassword
-                        : authText.showPassword
-                    }
-                    title={
-                      passwordVisible
-                        ? authText.hidePassword
-                        : authText.showPassword
-                    }
-                    aria-pressed={passwordVisible}
-                    onClick={() => setPasswordVisible((visible) => !visible)}
-                  >
-                    {passwordVisible ? <EyeOff /> : <Eye />}
-                  </button>
+                </label>
+              )}
+              {!recovery && (
+                <div className="auth-password-group">
+                  <label htmlFor="jfcars-auth-password">{f.password}</label>
+                  <div className="auth-password-field">
+                    <input
+                      id="jfcars-auth-password"
+                      aria-describedby="jfcars-auth-password-hint"
+                      name="authPassword"
+                      type={passwordVisible ? 'text' : 'password'}
+                      autoComplete={
+                        authMode === 'signin'
+                          ? 'current-password'
+                          : 'new-password'
+                      }
+                      minLength={10}
+                      maxLength={128}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="auth-password-toggle"
+                      aria-label={
+                        passwordVisible
+                          ? authText.hidePassword
+                          : authText.showPassword
+                      }
+                      title={
+                        passwordVisible
+                          ? authText.hidePassword
+                          : authText.showPassword
+                      }
+                      aria-pressed={passwordVisible}
+                      onClick={() => setPasswordVisible((visible) => !visible)}
+                    >
+                      {passwordVisible ? <EyeOff /> : <Eye />}
+                    </button>
+                  </div>
+                  <small id="jfcars-auth-password-hint" className="auth-hint">
+                    {authText.passwordHint}
+                  </small>
                 </div>
-                <small className="auth-hint">{authText.passwordHint}</small>
-              </label>}
+              )}
               {authMode === 'signin' && (
-                <button type="button" className="auth-resend" onClick={() => {
-                  setRecovery(!recovery);
-                  setPasswordVisible(false);
-                  setAuthError('');
-                  setAuthNotice('');
-                  setVerificationPending(false);
-                }}>
+                <button
+                  type="button"
+                  className="auth-resend"
+                  onClick={() => {
+                    setRecovery(!recovery);
+                    setPasswordVisible(false);
+                    setAuthError('');
+                    setAuthNotice('');
+                    setVerificationPending(false);
+                  }}
+                >
                   {recovery ? f.signIn : f.forgot}
                 </button>
               )}
@@ -871,7 +930,9 @@ export function AccountLayer({
               ))}
             </nav>
             <div className="profile-content">
-              {profileTab === 'listings' && <SellerListingsPanel lang={lang} onChange={onListingChange} />}
+              {profileTab === 'listings' && (
+                <SellerListingsPanel lang={lang} onChange={onListingChange} />
+              )}
               {profileTab === 'overview' && (
                 <>
                   <h3>{p.glance}</h3>
